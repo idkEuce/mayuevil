@@ -4,10 +4,10 @@
 -- capacity upgrades, tower assignment, leaderstats/HUD attributes, the
 -- TowerAction remote, and DataStore save/load.
 --
--- Each of the 6 players owns a tower. Floors 1-5 are freezone (any slime);
--- floors 6-11 are biome-locked (only the matching slime type, Golden counts
--- as Crystal). Biome floor slimes generate goop at
--- Config.Tower.BiomeGoopMultiplier.
+-- Each of the 6 players owns a tower. Floors 1-5 are freezone (any slime,
+-- including synthesis hybrids and Golden); floors 6-10 are biome-locked
+-- (Forest/Swamp/Aqua/Desert/Tundra, only the matching slime type). Biome
+-- floor slimes generate goop at Config.Tower.BiomeGoopMultiplier.
 
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
@@ -83,15 +83,13 @@ local function unlockedCapacity(data)
 end
 
 -- Does a slime type belong on a floor of this kind?
--- Free = anything; biome floor = matching type, Golden counts as Crystal.
+-- Free = anything (incl. Magma/Crystal/Toxic hybrids and Golden);
+-- biome floor = exact matching type only.
 local function matchesFloor(kind, typeId)
 	if kind == "Free" then
 		return true
 	end
-	if typeId == kind then
-		return true
-	end
-	return kind == "Crystal" and typeId == "Golden"
+	return typeId == kind
 end
 
 local function getTowerRefs(data)
@@ -298,6 +296,13 @@ local function loadData(player, data)
 	if type(saved.CarryLevel) == "number" then
 		data.CarryLevel = saved.CarryLevel
 	end
+	if type(saved.Carry) == "table" then
+		for _, typeId in ipairs(saved.Carry) do
+			if Config.SlimeTypes[typeId] and #data.Carry < data.CarryCapacity then
+				table.insert(data.Carry, typeId)
+			end
+		end
+	end
 
 	if type(saved.Floors) ~= "table" then
 		return
@@ -368,6 +373,7 @@ local function saveData(player)
 	end
 	local payload = {
 		Goop = data.Goop,
+		Carry = data.Carry,
 		CarryCapacity = data.CarryCapacity,
 		CarryLevel = data.CarryLevel,
 		Floors = floors,
@@ -583,7 +589,7 @@ end
 
 function PlayerManager.AddGoop(player, amount)
 	local data = playerData[player]
-	if not data then
+	if not data or type(amount) ~= "number" or amount <= 0 then
 		return
 	end
 	data.Goop = data.Goop + amount
@@ -592,7 +598,7 @@ end
 
 function PlayerManager.SpendGoop(player, amount)
 	local data = playerData[player]
-	if not data or data.Goop < amount then
+	if not data or type(amount) ~= "number" or amount <= 0 or data.Goop < amount then
 		return false
 	end
 	data.Goop = data.Goop - amount
@@ -642,6 +648,59 @@ function PlayerManager.SellCarried(player)
 	return total
 end
 
+-- Copy of carried typeIds (for synthesis GUI / validation).
+function PlayerManager.GetCarry(player)
+	local data = playerData[player]
+	local copy = {}
+	if data then
+		for i, typeId in ipairs(data.Carry) do
+			copy[i] = typeId
+		end
+	end
+	return copy
+end
+
+-- Remove two carry entries by index (higher first so indices stay valid).
+function PlayerManager.RemoveCarryIndices(player, i, j)
+	local data = playerData[player]
+	if not data then
+		return
+	end
+	local hi = math.max(i, j)
+	local lo = math.min(i, j)
+	if data.Carry[hi] then
+		table.remove(data.Carry, hi)
+	end
+	if lo ~= hi and data.Carry[lo] then
+		table.remove(data.Carry, lo)
+	end
+	syncStats(player)
+end
+
+function PlayerManager.AddToCarry(player, typeId)
+	local data = playerData[player]
+	if not data or not Config.SlimeTypes[typeId] then
+		return false
+	end
+	if #data.Carry >= data.CarryCapacity then
+		return false
+	end
+	table.insert(data.Carry, typeId)
+	syncStats(player)
+	return true
+end
+
+-- Bypass capacity; only for returning ingredients after a failed synthesis.
+function PlayerManager.ForceAddToCarry(player, typeId)
+	local data = playerData[player]
+	if not data or not Config.SlimeTypes[typeId] then
+		return false
+	end
+	table.insert(data.Carry, typeId)
+	syncStats(player)
+	return true
+end
+
 function PlayerManager.DepositToFloor(player, floorIndex)
 	local data = playerData[player]
 	if not data or not isValidFloor(floorIndex) then
@@ -685,7 +744,8 @@ function PlayerManager.DepositToFloor(player, floorIndex)
 		notify(player, "Deposited " .. deposited .. " slime(s) on " .. Config.FloorName(floorIndex) .. ".", "good")
 	end
 	if mismatch > 0 then
-		notify(player, mismatch .. " slime(s) don't belong on this biome floor.", "bad")
+		notify(player, mismatch .. " slime(s) don't belong here - this floor is only for "
+			.. kind .. " slimes. Hybrids and Golden live on freezone floors.", "bad")
 	end
 	if full > 0 then
 		notify(player, "Floor full! " .. full .. " slime(s) still in your vacuum.", "bad")

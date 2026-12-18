@@ -526,10 +526,16 @@ function BattleManager.Init(refs, rem, pm)
 		end)
 	end
 
+	local lastBattleActionAt = {}
 	remotes.BattleAction.OnServerEvent:Connect(function(player, action)
 		if type(action) ~= "string" then
 			return
 		end
+		local now = os.clock()
+		if lastBattleActionAt[player] and now - lastBattleActionAt[player] < 0.25 then
+			return
+		end
+		lastBattleActionAt[player] = now
 		if action ~= "Attack" and action ~= "Skill"
 			and action ~= "Heal" and action ~= "Flee" then
 			return

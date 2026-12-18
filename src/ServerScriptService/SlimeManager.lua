@@ -111,6 +111,22 @@ function SlimeManager.CreateSlimeModel(typeId)
 		addPart("LeafR", Vector3.new(0.45, 0.12, 0.28),
 			Vector3.new(0.22, topY + 0.38, 0), leafGreen, nil, 0,
 			CFrame.Angles(0, 0, -0.5))
+	elseif typeId == "Swamp" then
+		-- Mushroom cap on head + slime drips
+		addPart("MushroomStem", Vector3.new(0.3, 0.35, 0.3),
+			Vector3.new(s * 0.12, topY + 0.14, 0), Color3.fromRGB(240, 232, 210))
+		addPart("MushroomCap", Vector3.new(s * 0.62, s * 0.2, s * 0.62),
+			Vector3.new(s * 0.12, topY + 0.4, 0), slimeType.AccentColor)
+		for _, dot in ipairs({ { -0.18, -0.12 }, { 0.14, 0.16 }, { 0.02, -0.24 } }) do
+			addPart("MushroomDot", Vector3.new(0.14, 0.06, 0.14),
+				Vector3.new(s * 0.12 + dot[1], topY + 0.4 + s * 0.11, dot[2]),
+				Color3.fromRGB(250, 248, 240))
+		end
+		for _, side in ipairs({ -1, 1 }) do
+			addPart("Drip", Vector3.new(0.14, 0.4, 0.14),
+				Vector3.new(side * s * 0.42, bodyH * 0.82, -s * 0.3),
+				slimeType.AccentColor, Enum.Material.SmoothPlastic, 0.25)
+		end
 	elseif typeId == "Aqua" then
 		-- Bubbles floating inside the jelly
 		local bubbleSpots = {
@@ -123,6 +139,13 @@ function SlimeManager.CreateSlimeModel(typeId)
 				Vector3.new(spot[1], spot[2], spot[3]), white,
 				Enum.Material.SmoothPlastic, 0.35)
 		end
+		-- Water droplet on head (silhouette flair, per slime designer review)
+		addPart("DropletBase", Vector3.new(s * 0.3, s * 0.3, s * 0.3),
+			Vector3.new(0, topY + s * 0.12, 0), slimeType.Color,
+			Enum.Material.SmoothPlastic, 0.25)
+		addPart("DropletTip", Vector3.new(s * 0.16, s * 0.3, s * 0.16),
+			Vector3.new(0, topY + s * 0.38, 0), slimeType.AccentColor,
+			Enum.Material.SmoothPlastic, 0.2)
 	elseif typeId == "Desert" then
 		-- Tiny cactus flower
 		addPart("FlowerStem", Vector3.new(0.1, 0.3, 0.1),
@@ -131,7 +154,7 @@ function SlimeManager.CreateSlimeModel(typeId)
 			Vector3.new(s * 0.15, topY + 0.32, 0), Color3.fromRGB(245, 130, 170))
 		addPart("FlowerCenter", Vector3.new(0.18, 0.16, 0.18),
 			Vector3.new(s * 0.15, topY + 0.4, 0), Color3.fromRGB(255, 215, 80))
-	elseif typeId == "Frost" then
+	elseif typeId == "Tundra" then
 		-- Snow cap layer + snowball
 		local snow = Color3.fromRGB(245, 250, 255)
 		addPart("SnowCap", Vector3.new(s * 0.68, s * 0.22, s * 0.68),
@@ -158,6 +181,22 @@ function SlimeManager.CreateSlimeModel(typeId)
 		addPart("ShardSmall", Vector3.new(s * 0.18, s * 0.5, s * 0.18),
 			Vector3.new(-s * 0.26, topY + s * 0.16, s * 0.08), slimeType.Color,
 			Enum.Material.Neon, 0.1, CFrame.Angles(0.1, 0, -0.5))
+	elseif typeId == "Toxic" then
+		-- Gas bubbles floating above the head + darker mouth patch
+		local gas = Color3.fromRGB(170, 245, 110)
+		local gasSpots = {
+			{ -s * 0.2, topY + 0.45, 0, 0.3 },
+			{ s * 0.18, topY + 0.72, -s * 0.08, 0.22 },
+			{ s * 0.02, topY + 1.0, s * 0.1, 0.16 },
+		}
+		for _, spot in ipairs(gasSpots) do
+			addPart("GasBubble", Vector3.new(spot[4], spot[4], spot[4]),
+				Vector3.new(spot[1], spot[2], spot[3]), gas,
+				Enum.Material.Neon, 0.45)
+		end
+		addPart("ToxicMouth", Vector3.new(s * 0.34, s * 0.14, 0.05),
+			Vector3.new(0, bodyH * 0.34, faceZ - 0.045),
+			Color3.fromRGB(60, 25, 90))
 	elseif typeId == "Golden" then
 		-- Little crown: band + four points
 		local gold = Color3.fromRGB(255, 200, 40)
@@ -279,6 +318,15 @@ local function hopOnce(model, state, targetPos)
 	local step = math.min(4.5, dist)
 	local dir = delta.Unit
 	local endPos = startPos + dir * step
+	-- Border guard: a wild slime never hops out of its biome shape.
+	if state.BiomeId and Config.BiomeAt(endPos.X, endPos.Z) ~= state.BiomeId then
+		local toCenter = Vector3.new(
+			state.BiomeCenter.X - startPos.X, 0, state.BiomeCenter.Z - startPos.Z)
+		if toCenter.Magnitude > 0.4 then
+			dir = toCenter.Unit
+			endPos = startPos + dir * step
+		end
+	end
 	endPos = Vector3.new(endPos.X, state.GroundY, endPos.Z)
 	-- Front is -Z, so facing angle for direction d:
 	local targetFacing = math.atan2(-dir.X, -dir.Z)
@@ -335,6 +383,24 @@ local function randomPointInBounds(state)
 		state.BoundsCenter.X + (math.random() * 2 - 1) * halfX,
 		state.GroundY,
 		state.BoundsCenter.Z + (math.random() * 2 - 1) * halfZ)
+end
+
+-- Picks a wander target. Wild slimes (state.BiomeId set) rejection-sample
+-- until the point lies inside their organic biome shape; if sampling keeps
+-- failing (near a wobbly border), head back toward the biome center.
+-- Tower/display slimes keep plain rectangle-bounds behavior.
+local function pickWanderTarget(state)
+	if not state.BiomeId then
+		return randomPointInBounds(state)
+	end
+	for _ = 1, 14 do
+		local point = randomPointInBounds(state)
+		if Config.BiomeAt(point.X, point.Z) == state.BiomeId then
+			return point
+		end
+	end
+	local center = state.BiomeCenter
+	return Vector3.new(center.X, state.GroundY, center.Z)
 end
 
 ----------------------------------------------------------------------
@@ -466,8 +532,9 @@ end
 ----------------------------------------------------------------------
 
 -- boundsCenter.Y is the ground height the slime hops on.
--- opts nil = wild/display slime. opts = { Owner = player,
--- GoopMultiplier = number } = tower slime that drops goop orbs.
+-- opts nil = display slime. opts = { Owner = player, GoopMultiplier = n }
+-- = tower slime that drops goop orbs. opts = { BiomeId = "Forest" } = wild
+-- slime that stays inside its organic biome shape.
 function SlimeManager.StartWander(model, boundsCenter, boundsSize, opts)
 	if wanderStates[model] then
 		return
@@ -489,6 +556,9 @@ function SlimeManager.StartWander(model, boundsCenter, boundsSize, opts)
 		SlimeSize = slimeType and slimeType.Size or 2,
 		Owner = opts.Owner,
 		GoopMultiplier = opts.GoopMultiplier or 1,
+		BiomeId = opts.BiomeId,
+		BiomeCenter = opts.BiomeId and Config.BiomeById[opts.BiomeId]
+			and Config.BiomeById[opts.BiomeId].Center or boundsCenter,
 		Boing = model.PrimaryPart and model.PrimaryPart:FindFirstChild("Boing"),
 	}
 	wanderStates[model] = state
@@ -500,7 +570,7 @@ function SlimeManager.StartWander(model, boundsCenter, boundsSize, opts)
 
 	task.spawn(function()
 		while model.Parent do
-			local target = randomPointInBounds(state)
+			local target = pickWanderTarget(state)
 			-- Hop chain toward the target
 			while model.Parent do
 				local delta = target - state.Position
@@ -539,6 +609,23 @@ end
 -- Wild slime spawning
 ----------------------------------------------------------------------
 
+-- Rejection-samples a spawn point inside the biome's organic shape:
+-- random point in a disc around the biome center, kept only if BiomeAt
+-- agrees and it is clear of the central garden.
+local function sampleBiomePoint(biome)
+	for _ = 1, 60 do
+		local angle = math.random() * math.pi * 2
+		local radius = math.sqrt(math.random()) * 230
+		local x = biome.Center.X + math.cos(angle) * radius
+		local z = biome.Center.Z + math.sin(angle) * radius
+		if math.sqrt(x * x + z * z) > Config.GardenRadius + 12
+			and Config.BiomeAt(x, z) == biome.Id then
+			return Vector3.new(x, biome.Center.Y, z)
+		end
+	end
+	return biome.Center -- center is always inside its own biome
+end
+
 local function spawnWildSlime(biome)
 	local typeId = biome.SlimeType
 	if math.random() < Config.GoldenSpawnChance then
@@ -547,11 +634,7 @@ local function spawnWildSlime(biome)
 	local slimeType = Config.SlimeTypes[typeId]
 	local model = SlimeManager.CreateSlimeModel(typeId)
 
-	local half = Config.BiomeSize / 2 - 15
-	local pos = Vector3.new(
-		biome.Center.X + (math.random() * 2 - 1) * half,
-		biome.Center.Y, -- biome ground top
-		biome.Center.Z + (math.random() * 2 - 1) * half)
+	local pos = sampleBiomePoint(biome)
 	model:PivotTo(CFrame.new(pos) * CFrame.Angles(0, math.rad(math.random(0, 360)), 0))
 	model.Parent = getFolder("Slimes")
 
@@ -575,7 +658,7 @@ local function spawnWildSlime(biome)
 	end)
 
 	SlimeManager.StartWander(model, biome.Center,
-		Vector3.new(Config.BiomeSize, 0, Config.BiomeSize), nil)
+		Vector3.new(460, 0, 460), { BiomeId = biome.Id })
 end
 
 function SlimeManager.Init(mapRefs, manager)

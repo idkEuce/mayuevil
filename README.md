@@ -2,49 +2,65 @@
 
 A Roblox game hybrid: **Slime Rancher** (catch wild slimes in biomes) ×
 **Grow a Garden** (grow your own ranch) × **Final Fantasy** (turn-based PvP battles),
-with a **dungeon garden tower** instead of a flat garden plot.
+on an organic **continent map** with a **dungeon garden tower** per player.
+
+## The continent
+
+Flat land, but no square biomes: five huge biomes merge into one continent with
+noise-blended borders (Ant Evolution style), surrounded by ocean. Mountains, rocks,
+trees, ice and other features gather where biomes meet.
+
+- **Verdant Forest** — Forest Slime (Nature)
+- **Murkmire Swamp** — Swamp Slime (Poison)
+- **Bubble Reef Lagoon** — Aqua Slime (Water)
+- **Frostfall Tundra** — Tundra Slime (Frost)
+- **Sunbaked Desert** — Desert Slime (Earth)
+- Rare **Golden Slime** can appear in any biome.
+
+The **garden area** sits in the middle: central exchange building, PvP arena, and the
+six player towers, ringed by a hedge with **exactly one entrance gate per biome**.
+
+## Central building: buy, sell, synthesize
+
+The Slime Exchange in the middle has three stations:
+
+- **Buy** slimes and vacuum upgrades
+- **Sell** carried slimes for goop
+- **Synthesize**: combine two carried slimes + a goop fee into hybrid slimes
+  that don't exist in the wild:
+  - Forest + Desert = **Magma Slime**
+  - Aqua + Tundra = **Crystal Slime**
+  - Swamp + Aqua = **Toxic Slime**
+  - Same-type pair = 15% chance of a **Golden Slime**
 
 ## The dungeon garden tower
 
-Each of the **6 players** owns a tower around the hub. The tower goes up:
+Each of the **6 players** owns a tower. The tower goes up:
 
-- **Floors 1–5: Freezone Garden** — any slime can live here, **10 slimes per floor**.
+- **Floors 1–5: Freezone Garden** — any slime, **10 slimes per floor**.
   Floor 1 starts unlocked; unlock the rest with goop, in order.
-- **Floors 6–11: Biome floors** — Forest, Aqua, Desert, Frost, Magma, Crystal.
-  Only that biome's slime can live there, but matching slimes generate **2× goop**.
-- Every floor's capacity can be upgraded (+5 slimes) with goop.
-- Use the **Tower menu** to unlock floors, upgrade capacity, and teleport between floors.
-  Deposit carried slimes at each floor's gate prompt.
+- **Floors 6–10: Biome floors** — Forest, Swamp, Aqua, Desert, Tundra.
+  Only that biome's slime lives there, but it generates **2× goop**.
+- Floor capacity upgrades (+5) and teleporting via the **Tower menu**.
+- Deposit carried slimes at each floor's gate prompt.
 
-## How to play
+Tower slimes are tiny jelly voxel cubes with squash-and-stretch hop animation;
+they drop **goop orbs** over time — walk over orbs to collect goop, the currency.
 
-1. Explore the six biomes around the hub. Each has its own tiny jelly voxel slime variant:
-   - **Verdant Forest** — Forest Slime (Nature)
-   - **Bubble Reef Lagoon** — Aqua Slime (Water)
-   - **Sunbaked Desert** — Desert Slime (Earth)
-   - **Frostpeak Tundra** — Frost Slime (Frost)
-   - **Magma Fields** — Magma Slime (Fire)
-   - **Crystal Hollow** — Crystal Slime (Crystal)
-   - Rare **Golden Slime** can appear in any biome.
-2. Hold **E** near a wild slime to catch it into your vacuum (limited carry space).
-3. Bring slimes to **your tower** and deposit them on a floor. Tower slimes hop around
-   with squash-and-stretch jelly animation and drop **goop orbs** over time.
-   Walk over orbs to collect goop, the currency.
-4. Visit the **Slime Shop** at the hub to sell carried slimes, buy new variants
-   (they auto-place on their matching biome floor if unlocked), and upgrade your vacuum.
-5. **PvP Arena**: two players ready up on the red and blue pads. Battles are Final Fantasy
-   style: turn-based Attack / elemental Skill (MP) / Heal (potions) / Flee, with a type
-   chart, critical hits, and a goop prize. Your lead slime is your strongest owned slime.
+## PvP arena
 
-Background music shuffles randomly; toggle it with the Music button.
-Progress (goop, tower floors, slimes, upgrades) saves with DataStore when the game is
-published with API access enabled.
+Two players ready up on the red and blue pads. Final Fantasy style turn-based
+battle: Attack / elemental Skill (MP) / Heal (potions) / Flee, type chart,
+critical hits, goop prize. Your lead slime is your strongest owned slime.
+
+Background music shuffles randomly (Music button toggles). Progress saves with
+DataStore when published with API access enabled.
 
 ## Run it
 
 ### Option A: open the place file
 Open `SlimeRanchGoopGardens.rbxl` in Roblox Studio and press **Play**.
-For multiplayer/PvP testing use **Test → Start 2 Players** (up to 6).
+Multiplayer/PvP: **Test → Start 2 Players** (up to 6).
 Set **Game Settings → Places → Max Players = 6** when publishing.
 
 ### Option B: Rojo (edit code in VS Code)
@@ -59,17 +75,17 @@ rojo build -o SlimeRanchGoopGardens.rbxl
 default.project.json
 src/
   ReplicatedStorage/
-    Config.lua                  -- biomes, slime stats, tower floors/costs, type chart, audio
+    Config.lua                  -- continent/biome blend math, slime stats, tower, synthesis, audio
   ServerScriptService/
     Main.server.lua             -- bootstrap: remotes + manager startup
-    MapBuilder.lua              -- hub, shop, arena, 6 dungeon towers, 6 biomes
+    MapBuilder.lua              -- continent tiles, hedge+gates, exchange building, towers, arena
     SlimeManager.lua            -- tiny jelly voxel slimes, squash hop AI, catching, goop orbs
     PlayerManager.lua           -- towers/floors, carry, goop, unlocks/upgrades, DataStore
-    ShopManager.lua             -- sell / buy / vacuum upgrade
+    ShopManager.lua             -- buy / sell / vacuum upgrade
+    SynthesisManager.lua        -- combine two slimes into hybrids
     BattleManager.lua           -- FF-style turn-based PvP
   StarterPlayerScripts/
-    ClientMain.client.lua       -- HUD, shop GUI, tower GUI, battle GUI, toasts, music
+    ClientMain.client.lua       -- HUD, shop/tower/synthesis GUIs, battle GUI, toasts, music
 ```
 
-Tuning lives in `Config.lua`: slime stats, goop rates, floor unlock costs, capacities,
-battle numbers, music playlist.
+Tuning lives in `Config.lua`.

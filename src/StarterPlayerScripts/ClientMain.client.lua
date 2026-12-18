@@ -1,5 +1,5 @@
 -- ClientMain.client.lua
--- All GUI built in code: HUD, biome indicator, shop, dungeon garden tower,
+-- All GUI built in code: HUD, biome indicator, shop, synthesis, dungeon garden tower,
 -- FF battle panel, notify toasts, help panel, and the random music player.
 
 local Players = game:GetService("Players")
@@ -17,6 +17,8 @@ local NotifyRemote = remotes:WaitForChild("Notify")
 local OpenShop = remotes:WaitForChild("OpenShop")
 local TowerAction = remotes:WaitForChild("TowerAction")
 local TowerUpdate = remotes:WaitForChild("TowerUpdate")
+local SynthesisAction = remotes:WaitForChild("SynthesisAction")
+local SynthesisUpdate = remotes:WaitForChild("SynthesisUpdate")
 
 ----------------------------------------------------------------------
 -- Style helpers
@@ -166,11 +168,15 @@ local towerLabel = makeLabel(hud, "Tower: 0/10", UDim2.new(1, -24, 0, 26), UDim2
 
 local currentGoop = 0
 local towerGoopLabel = nil
+local synthesisGoopLabel = nil
 
 local function refreshGoopLabels()
 	goopLabel.Text = "Goop: " .. currentGoop
 	if towerGoopLabel then
 		towerGoopLabel.Text = "Goop: " .. currentGoop
+	end
+	if synthesisGoopLabel then
+		synthesisGoopLabel.Text = "Goop: " .. currentGoop
 	end
 end
 
@@ -215,7 +221,7 @@ end)
 -- Biome indicator (top-center) + notify toasts below it
 ----------------------------------------------------------------------
 
-local biomeLabel = makeLabel(gui, "Slime Ranch Hub", UDim2.new(0, 420, 0, 38),
+local biomeLabel = makeLabel(gui, "Slime Ranch Garden", UDim2.new(0, 420, 0, 38),
 	UDim2.new(0.5, -210, 0, 10), 26, COLOR_TEXT, Enum.TextXAlignment.Center)
 local biomeShadow = Instance.new("UIStroke")
 biomeShadow.Color = Color3.fromRGB(15, 18, 25)
@@ -234,7 +240,7 @@ task.spawn(function()
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		if root then
 			local position = root.Position
-			local areaName = "Wilderness"
+			local areaName
 			local hubDistance = flatDistance(position, Vector3.zero)
 			if math.abs(hubDistance - Config.Tower.RingRadius) <= Config.Tower.Footprint
 				and position.Y > 8 then
@@ -242,17 +248,15 @@ task.spawn(function()
 			elseif flatDistance(position, Config.ArenaCenter) < 36 then
 				areaName = "PvP Arena"
 			else
-				local inBiome = false
-				for _, biome in ipairs(Config.Biomes) do
-					if flatDistance(position, biome.Center) < Config.BiomeSize / 2 then
-						areaName = biome.Name
-						inBiome = true
-						break
-					end
-				end
-				if not inBiome
-					and hubDistance <= Config.Tower.RingRadius + Config.Tower.Footprint / 2 then
-					areaName = "Slime Ranch Hub"
+				local biomeId = Config.BiomeAt(position.X, position.Z)
+				if biomeId == "Hub" then
+					areaName = "Slime Ranch Garden"
+				elseif biomeId == nil then
+					areaName = "Open Ocean"
+				elseif Config.BiomeById[biomeId] then
+					areaName = Config.BiomeById[biomeId].Name
+				else
+					areaName = tostring(biomeId)
 				end
 			end
 			biomeLabel.Text = areaName
@@ -345,7 +349,7 @@ carryUpgradeButton.MouseButton1Click:Connect(function()
 end)
 
 local shopNote = makeLabel(shopPanel,
-	"Bought slimes go to your tower (matching biome floor first).",
+	"Bought slimes go to your tower (matching biome floor first). Magma, Crystal and Toxic are synthesis-only.",
 	UDim2.new(1, -32, 0, 26), UDim2.new(0, 16, 0, 152), 15, COLOR_MUTED,
 	Enum.TextXAlignment.Center)
 shopNote.TextWrapped = true
@@ -383,7 +387,11 @@ for _, typeId in ipairs(Config.ShopOrder) do
 			ShopAction:FireServer("Buy", buyTypeId)
 		end)
 	else
-		local notForSale = makeButton(row, "Not for sale",
+		local unavailableText = "Synthesis only"
+		if typeId == "Golden" then
+			unavailableText = "Rare - not for sale"
+		end
+		local notForSale = makeButton(row, unavailableText,
 			UDim2.new(0, 140, 0, 44), UDim2.new(1, -152, 0, 11), COLOR_GREY)
 		notForSale.Active = false
 		notForSale.AutoButtonColor = false
@@ -443,7 +451,7 @@ local function buildTowerRows(state)
 		return
 	end
 
-	-- Floor 11 is created first / sorted first, so the list reads like a tower.
+	-- Top floor is created first / sorted first, so the list reads like a tower.
 	for floorIndex = Config.TotalFloors, 1, -1 do
 		local floor = state.Floors[floorIndex] or state.Floors[tostring(floorIndex)] or {}
 		local kind = floor.Kind or Config.FloorKind(floorIndex)
@@ -541,6 +549,227 @@ TowerUpdate.OnClientEvent:Connect(function(state)
 	refreshGoopLabels()
 end)
 
+
+----------------------------------------------------------------------
+-- Synthesis GUI (central buy / sell / synthesize building)
+----------------------------------------------------------------------
+
+local synthesisPanel = makePanel(0.58, 0.86, Vector2.new(350, 460), Vector2.new(600, 680))
+
+makeLabel(synthesisPanel, "Slime Synthesis", UDim2.new(1, -190, 0, 44),
+	UDim2.new(0, 16, 0, 8), 30, COLOR_PURPLE)
+synthesisGoopLabel = makeLabel(synthesisPanel, "Goop: 0", UDim2.new(0, 126, 0, 36),
+	UDim2.new(1, -182, 0, 12), 20, COLOR_GOLD, Enum.TextXAlignment.Right)
+local synthesisClose = makeButton(synthesisPanel, "X", UDim2.new(0, 40, 0, 40),
+	UDim2.new(1, -52, 0, 10), COLOR_RED)
+synthesisClose.MouseButton1Click:Connect(function()
+	synthesisPanel.Visible = false
+end)
+
+local synthesisInstruction = makeLabel(synthesisPanel,
+	"Pick 2 carried slimes to combine",
+	UDim2.new(1, -32, 0, 28), UDim2.new(0, 16, 0, 56), 18, COLOR_MUTED,
+	Enum.TextXAlignment.Center)
+synthesisInstruction.TextWrapped = true
+
+local synthesisCarryScroll = makeScroll(synthesisPanel,
+	UDim2.new(1, -32, 0, 176), UDim2.new(0, 16, 0, 90))
+
+local synthesisPreview = makeLabel(synthesisPanel, "Select two slimes.",
+	UDim2.new(1, -32, 0, 38), UDim2.new(0, 16, 0, 274), 18, COLOR_TEXT,
+	Enum.TextXAlignment.Center)
+synthesisPreview.TextWrapped = true
+
+local synthesizeButton = makeButton(synthesisPanel, "Synthesize",
+	UDim2.new(1, -32, 0, 46), UDim2.new(0, 16, 0, 318), COLOR_GREY)
+synthesizeButton.Active = false
+synthesizeButton.AutoButtonColor = false
+
+local synthesisRecipeLines = {}
+for _, recipe in ipairs(Config.Synthesis.Recipes) do
+	local aType = Config.SlimeTypes[recipe.A]
+	local bType = Config.SlimeTypes[recipe.B]
+	local resultType = Config.SlimeTypes[recipe.Result]
+	table.insert(synthesisRecipeLines,
+		"• " .. aType.Name .. " + " .. bType.Name .. " = " .. resultType.Name
+		.. " (Fee " .. recipe.Fee .. " goop)")
+end
+table.insert(synthesisRecipeLines,
+	"• Same type + same type = " .. math.floor(Config.Synthesis.GoldenChance * 100)
+	.. "% chance Golden Slime (Fee " .. Config.Synthesis.SameTypeFee
+	.. " goop, charged per attempt)")
+
+makeLabel(synthesisPanel, "Recipes", UDim2.new(1, -32, 0, 30),
+	UDim2.new(0, 16, 0, 374), 20, COLOR_GOLD)
+local synthesisRecipeScroll = makeScroll(synthesisPanel,
+	UDim2.new(1, -32, 1, -416), UDim2.new(0, 16, 0, 406))
+local synthesisRecipes = makeLabel(synthesisRecipeScroll,
+	table.concat(synthesisRecipeLines, "\n"),
+	UDim2.new(1, -10, 0, 150), UDim2.new(0, 0, 0, 0), 16, COLOR_MUTED)
+synthesisRecipes.TextWrapped = true
+synthesisRecipes.TextYAlignment = Enum.TextYAlignment.Top
+synthesisRecipes.TextScaled = false
+synthesisRecipes.TextSize = 15
+
+local synthesisCarry = {}
+local synthesisSelected = {}
+local synthesisPending = false
+local synthesisCarryButtons = {}
+
+local function synthesisIsSelected(index)
+	for _, selectedIndex in ipairs(synthesisSelected) do
+		if selectedIndex == index then
+			return true
+		end
+	end
+	return false
+end
+
+local function refreshSynthesisPreview()
+	if #synthesisSelected < 2 then
+		if #synthesisCarry == 0 then
+			synthesisPreview.Text = "Your vacuum is empty. Catch slimes first!"
+		elseif #synthesisSelected == 1 then
+			synthesisPreview.Text = "Select one more slime."
+		else
+			synthesisPreview.Text = "Select two slimes."
+		end
+		synthesizeButton.Active = false
+		synthesizeButton.AutoButtonColor = false
+		synthesizeButton.BackgroundColor3 = COLOR_GREY
+		return
+	end
+
+	local typeA = synthesisCarry[synthesisSelected[1]]
+	local typeB = synthesisCarry[synthesisSelected[2]]
+	if typeA == typeB then
+		synthesisPreview.Text = "Same type: "
+			.. math.floor(Config.Synthesis.GoldenChance * 100)
+			.. "% chance Golden Slime - Fee " .. Config.Synthesis.SameTypeFee
+			.. " goop (charged per attempt)"
+	else
+		local recipe = Config.FindRecipe(typeA, typeB)
+		if recipe then
+			local resultType = Config.SlimeTypes[recipe.Result]
+			synthesisPreview.Text = "Result: " .. resultType.Name
+				.. " - Fee " .. recipe.Fee .. " goop"
+		else
+			synthesisPreview.Text = "No recipe for this pair"
+		end
+	end
+
+	synthesizeButton.Active = not synthesisPending
+	synthesizeButton.AutoButtonColor = not synthesisPending
+	if synthesisPending then
+		synthesizeButton.BackgroundColor3 = COLOR_GREY
+	else
+		synthesizeButton.BackgroundColor3 = COLOR_PURPLE
+	end
+end
+
+local function refreshSynthesisSelection()
+	for index, button in pairs(synthesisCarryButtons) do
+		if synthesisIsSelected(index) then
+			button.BackgroundColor3 = COLOR_GOLD
+			button.TextColor3 = COLOR_DARK_TEXT
+		else
+			local slimeType = Config.SlimeTypes[synthesisCarry[index]]
+			if slimeType then
+				button.BackgroundColor3 = slimeType.Color
+			else
+				button.BackgroundColor3 = COLOR_PANEL_LIGHT
+			end
+			button.TextColor3 = COLOR_DARK_TEXT
+		end
+	end
+	refreshSynthesisPreview()
+end
+
+local function rebuildSynthesisCarry()
+	for _, child in ipairs(synthesisCarryScroll:GetChildren()) do
+		if child:IsA("TextButton") or child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+	synthesisCarryButtons = {}
+
+	if #synthesisCarry == 0 then
+		local empty = makeFrame(synthesisCarryScroll, UDim2.new(1, -10, 0, 52),
+			UDim2.new(0, 0, 0, 0), COLOR_PANEL_LIGHT, 0.1)
+		makeLabel(empty, "No carried slimes", UDim2.new(1, -24, 1, 0),
+			UDim2.new(0, 12, 0, 0), 18, COLOR_MUTED, Enum.TextXAlignment.Center)
+	else
+		for index, typeId in ipairs(synthesisCarry) do
+			local slimeType = Config.SlimeTypes[typeId]
+			local displayName = tostring(typeId)
+			local buttonColor = COLOR_PANEL_LIGHT
+			if slimeType then
+				displayName = slimeType.Name .. " (" .. slimeType.Element .. ")"
+				buttonColor = slimeType.Color
+			end
+			local button = makeButton(synthesisCarryScroll,
+				"       " .. index .. ". " .. displayName,
+				UDim2.new(1, -10, 0, 44), UDim2.new(0, 0, 0, 0), buttonColor)
+			button.LayoutOrder = index
+			button.TextXAlignment = Enum.TextXAlignment.Left
+			local swatch = Instance.new("Frame")
+			swatch.Size = UDim2.new(0, 28, 0, 28)
+			swatch.Position = UDim2.new(0, 8, 0, 8)
+			swatch.BackgroundColor3 = buttonColor
+			swatch.BorderSizePixel = 0
+			swatch.Active = false
+			swatch.Parent = button
+			addCorner(swatch, 8)
+			local swatchStroke = Instance.new("UIStroke")
+			swatchStroke.Color = COLOR_DARK_TEXT
+			swatchStroke.Thickness = 2
+			swatchStroke.Parent = swatch
+			synthesisCarryButtons[index] = button
+			local carryIndex = index
+			button.MouseButton1Click:Connect(function()
+				if synthesisPending then
+					return
+				end
+				local existingPosition = nil
+				for position, selectedIndex in ipairs(synthesisSelected) do
+					if selectedIndex == carryIndex then
+						existingPosition = position
+						break
+					end
+				end
+				if existingPosition then
+					table.remove(synthesisSelected, existingPosition)
+				else
+					if #synthesisSelected >= 2 then
+						table.remove(synthesisSelected, 1)
+					end
+					table.insert(synthesisSelected, carryIndex)
+				end
+				refreshSynthesisSelection()
+			end)
+		end
+	end
+	refreshSynthesisSelection()
+end
+
+synthesizeButton.MouseButton1Click:Connect(function()
+	if synthesisPending or #synthesisSelected ~= 2 then
+		return
+	end
+	synthesisPending = true
+	refreshSynthesisPreview()
+	SynthesisAction:FireServer("Synthesize", synthesisSelected[1], synthesisSelected[2])
+end)
+
+local function openSynthesisPanel()
+	synthesisPanel.Visible = true
+	refreshGoopLabels()
+	SynthesisAction:FireServer("RequestState")
+end
+
+rebuildSynthesisCarry()
+refreshGoopLabels()
+
 ----------------------------------------------------------------------
 -- Help panel
 ----------------------------------------------------------------------
@@ -561,24 +790,41 @@ for _, biome in ipairs(Config.Biomes) do
 end
 
 local helpScroll = makeScroll(helpPanel, UDim2.new(1, -32, 1, -76), UDim2.new(0, 16, 0, 60))
+local synthesisHelpLines = {}
+for _, recipe in ipairs(Config.Synthesis.Recipes) do
+	table.insert(synthesisHelpLines, "• " .. Config.SlimeTypes[recipe.A].Name
+		.. " + " .. Config.SlimeTypes[recipe.B].Name .. " = "
+		.. Config.SlimeTypes[recipe.Result].Name .. " (Fee " .. recipe.Fee .. " goop)")
+end
+table.insert(synthesisHelpLines, "• Same type + same type = "
+	.. math.floor(Config.Synthesis.GoldenChance * 100)
+	.. "% chance Golden Slime (Fee " .. Config.Synthesis.SameTypeFee
+	.. " goop, charged per attempt)")
+
 local helpText = makeLabel(helpScroll,
-	"1. Explore the six biomes and catch tiny jelly slimes with E. Your vacuum holds a limited number.\n\n"
-	.. "2. Take slimes to your dungeon garden tower and deposit them with E at a floor gate.\n\n"
-	.. "3. Floors 1-5 are freezone gardens: any slime can live there, starting at "
+	"1. You start in the Slime Ranch Garden at the center of one big flat continent. "
+	.. "The five biomes blend into each other with organic, unnatural borders, and each biome has "
+	.. "one entrance from the garden. Follow the entrance path for the biome you want.\n\n"
+	.. "2. Catch tiny jelly slimes with E. Your vacuum holds a limited number.\n\n"
+	.. "3. Take slimes to your dungeon garden tower and deposit them with E at a floor gate.\n\n"
+	.. "4. Floors 1-5 are freezone gardens: any slime can live there, starting at "
 	.. Config.Tower.FloorCapacity .. " slimes per floor.\n\n"
-	.. "4. Higher floors are biome-locked in this order: Forest, Aqua, Desert, Frost, Magma, then Crystal. "
+	.. "5. Higher floors are biome-locked in this order: Forest, Swamp, Aqua, Desert, then Tundra. "
 	.. "Only the matching slime can live on each biome floor, and matching slimes make "
 	.. Config.Tower.BiomeGoopMultiplier .. "x goop there.\n\n"
-	.. "5. Tower slimes drop goop orbs over time. Walk over orbs to collect goop, your currency.\n\n"
-	.. "6. Open the Tower menu to unlock floors, upgrade floor capacity, and teleport between unlocked floors.\n\n"
-	.. "7. Visit the Slime Seller at the hub to sell carried slimes, buy new slimes for your tower, and upgrade your vacuum tank.\n\n"
-	.. "8. For PvP, stand on a battle pad at the arena with another player on the other pad. "
+	.. "6. Tower slimes drop goop orbs over time. Walk over orbs to collect goop, your currency.\n\n"
+	.. "7. Open the Tower menu to unlock floors, upgrade floor capacity, and teleport between unlocked floors.\n\n"
+	.. "8. The central building is for buying, selling, and synthesizing slimes. "
+	.. "Sell carried slimes, buy new slimes for your tower, upgrade your vacuum, or combine two carried slimes. "
+	.. "Magma, Crystal, and Toxic slimes are synthesis-only.\n\n"
+	.. "Synthesis recipes:\n" .. table.concat(synthesisHelpLines, "\n") .. "\n\n"
+	.. "9. For PvP, stand on a battle pad at the arena with another player on the other pad. "
 	.. "Final Fantasy style: take turns choosing Attack, Skill, Heal, or Flee. Element matchups matter — "
-	.. "Fire beats Nature and Frost; Water beats Fire; Nature beats Earth; Earth beats Fire; "
-	.. "Frost beats Nature; Crystal beats almost everything!\n\n"
-	.. "9. Rare Golden Slimes sometimes appear in any biome. They are worth a fortune!\n\n"
+	.. "Fire beats Nature and Frost; Water beats Fire; Nature beats Earth; Poison beats Nature; "
+	.. "Earth beats Fire and Poison; Frost beats Nature, Earth, and Water; Crystal beats almost everything!\n\n"
+	.. "10. Rare Golden Slimes sometimes appear in any biome. They are worth a fortune!\n\n"
 	.. "Biomes:\n" .. table.concat(biomeLines, "\n"),
-	UDim2.new(1, -10, 0, 760), UDim2.new(0, 0, 0, 0), 17)
+	UDim2.new(1, -10, 0, 980), UDim2.new(0, 0, 0, 0), 17)
 helpText.TextYAlignment = Enum.TextYAlignment.Top
 helpText.TextWrapped = true
 helpText.TextScaled = false
@@ -591,6 +837,9 @@ local function closePanels(exceptPanel)
 	if towerPanel ~= exceptPanel then
 		towerPanel.Visible = false
 	end
+	if synthesisPanel ~= exceptPanel then
+		synthesisPanel.Visible = false
+	end
 	if helpPanel ~= exceptPanel then
 		helpPanel.Visible = false
 	end
@@ -599,6 +848,21 @@ end
 OpenShop.OnClientEvent:Connect(function()
 	closePanels(shopPanel)
 	shopPanel.Visible = true
+end)
+
+SynthesisUpdate.OnClientEvent:Connect(function(state)
+	if type(state) ~= "table" then
+		return
+	end
+	synthesisCarry = state.Carry or {}
+	synthesisSelected = {}
+	synthesisPending = false
+	rebuildSynthesisCarry()
+	refreshGoopLabels()
+	if state.Open then
+		closePanels(synthesisPanel)
+		synthesisPanel.Visible = true
+	end
 end)
 
 ----------------------------------------------------------------------
@@ -652,19 +916,19 @@ end)
 playRandomTrack()
 
 ----------------------------------------------------------------------
--- Bottom-right buttons: Shop / Tower / Music / Help
+-- Bottom-right buttons: Shop / Tower / Synthesize / Music / Help
 ----------------------------------------------------------------------
 
-local shopButton = makeButton(gui, "Shop", UDim2.new(0, 130, 0, 46),
-	UDim2.new(1, -142, 1, -216), COLOR_GOLD)
+local shopButton = makeButton(gui, "Shop", UDim2.new(0, 118, 0, 42),
+	UDim2.new(1, -130, 1, -246), COLOR_GOLD)
 shopButton.MouseButton1Click:Connect(function()
 	local opening = not shopPanel.Visible
 	closePanels(shopPanel)
 	shopPanel.Visible = opening
 end)
 
-local towerButton = makeButton(gui, "Tower", UDim2.new(0, 130, 0, 46),
-	UDim2.new(1, -142, 1, -162), COLOR_PURPLE)
+local towerButton = makeButton(gui, "Tower", UDim2.new(0, 118, 0, 42),
+	UDim2.new(1, -130, 1, -198), COLOR_PURPLE)
 towerButton.TextColor3 = COLOR_TEXT
 towerButton.MouseButton1Click:Connect(function()
 	local opening = not towerPanel.Visible
@@ -676,8 +940,21 @@ towerButton.MouseButton1Click:Connect(function()
 	end
 end)
 
-local musicButton = makeButton(gui, "Music: On", UDim2.new(0, 130, 0, 46),
-	UDim2.new(1, -142, 1, -108), COLOR_BLUE)
+local synthesizeButton = makeButton(gui, "Synthesize", UDim2.new(0, 118, 0, 42),
+	UDim2.new(1, -130, 1, -150), COLOR_PURPLE)
+synthesizeButton.TextColor3 = COLOR_TEXT
+synthesizeButton.MouseButton1Click:Connect(function()
+	local opening = not synthesisPanel.Visible
+	closePanels(synthesisPanel)
+	if opening then
+		openSynthesisPanel()
+	else
+		synthesisPanel.Visible = false
+	end
+end)
+
+local musicButton = makeButton(gui, "Music: On", UDim2.new(0, 118, 0, 42),
+	UDim2.new(1, -130, 1, -102), COLOR_BLUE)
 musicButton.TextColor3 = COLOR_TEXT
 musicButton.MouseButton1Click:Connect(function()
 	musicOn = not musicOn
@@ -694,8 +971,8 @@ musicButton.MouseButton1Click:Connect(function()
 	end
 end)
 
-local helpButton = makeButton(gui, "Help", UDim2.new(0, 130, 0, 46),
-	UDim2.new(1, -142, 1, -54), COLOR_GREEN)
+local helpButton = makeButton(gui, "Help", UDim2.new(0, 118, 0, 42),
+	UDim2.new(1, -130, 1, -54), COLOR_GREEN)
 helpButton.MouseButton1Click:Connect(function()
 	local opening = not helpPanel.Visible
 	closePanels(helpPanel)

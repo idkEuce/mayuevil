@@ -88,13 +88,22 @@ function ShopManager.Init(mapRefs, remoteFolder, players)
 	remotes = remoteFolder
 	playerManager = players
 
-	if mapRefs.ShopPrompt then
-		mapRefs.ShopPrompt.Triggered:Connect(function(player)
+	-- Buy and sell stations both open the same shop GUI.
+	local function openShop(player)
+		if remotes and remotes.OpenShop then
 			remotes.OpenShop:FireClient(player)
-		end)
+		end
+	end
+	if mapRefs and mapRefs.ShopPrompt then
+		mapRefs.ShopPrompt.Triggered:Connect(openShop)
+	end
+	if mapRefs and mapRefs.SellPrompt then
+		mapRefs.SellPrompt.Triggered:Connect(openShop)
 	end
 
-	remotes.ShopAction.OnServerEvent:Connect(onShopAction)
+	if remotes and remotes.ShopAction then
+		remotes.ShopAction.OnServerEvent:Connect(onShopAction)
+	end
 
 	Players.PlayerRemoving:Connect(function(player)
 		lastActionAt[player] = nil

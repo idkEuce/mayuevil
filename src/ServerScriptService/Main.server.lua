@@ -25,6 +25,8 @@ makeRemote("Notify")       -- server -> client: (message, kind) kind = "info" | 
 makeRemote("OpenShop")     -- server -> client: open the shop GUI
 makeRemote("TowerAction")  -- client -> server: ("Unlock", floor) / ("UpgradeCapacity", floor) / ("Teleport", floor) / ("RequestState")
 makeRemote("TowerUpdate")  -- server -> client: tower floors state table
+makeRemote("SynthesisAction") -- client -> server: ("Synthesize", carryIndexA, carryIndexB) / ("RequestState")
+makeRemote("SynthesisUpdate") -- server -> client: { Open=bool, Carry={typeIds} }
 
 -- Managers --------------------------------------------------------------
 local MapBuilder = require(ServerScriptService:WaitForChild("MapBuilder"))
@@ -32,6 +34,7 @@ local SlimeManager = require(ServerScriptService:WaitForChild("SlimeManager"))
 local PlayerManager = require(ServerScriptService:WaitForChild("PlayerManager"))
 local ShopManager = require(ServerScriptService:WaitForChild("ShopManager"))
 local BattleManager = require(ServerScriptService:WaitForChild("BattleManager"))
+local SynthesisManager = require(ServerScriptService:WaitForChild("SynthesisManager"))
 
 local mapRefs = MapBuilder.Build()
 
@@ -39,5 +42,6 @@ PlayerManager.Init(mapRefs, remotes, SlimeManager)
 SlimeManager.Init(mapRefs, PlayerManager)
 ShopManager.Init(mapRefs, remotes, PlayerManager)
 BattleManager.Init(mapRefs, remotes, PlayerManager)
+SynthesisManager.Init(mapRefs, remotes, PlayerManager)
 
 print("[SlimeRanch] " .. Config.GameName .. " is running. Catch slimes, grow goop, battle!")
