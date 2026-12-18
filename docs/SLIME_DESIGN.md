@@ -11,28 +11,33 @@ until it lands in Config/SlimeManager and passes the quality checker.
 
 ### Identity (non-negotiable)
 
-- **Tiny egg-shaped jelly voxel dome** (not a square cube): semi-squished
-  flat circle/egg, wider than tall — diameter `1.15*Size` (Size 1.7–2.3,
-  ~2 typical), total height `0.72*Size`, flat bottom, rounded dome top,
-  round footprint. Built from stacked voxel layers (voxel = diameter/6,
-  depth rows merged into single boxes): belly `0.30*Size` tall, row widths
-  [4,6,6,6,4]; taper `0.16*Size` [2,4,6,4,2]; upper `0.14*Size`
-  [2,4,4,4,2]; accent dome cap `0.12*Size` [2,2,2]. Body layers
-  SmoothPlastic, Transparency **0.32**; dome cap AccentColor,
-  Transparency **0.2**.
-- **Glowing core:** Neon AccentColor cube, `0.34*Size`, centered at
-  `0.27*Size` height, visible through the jelly.
-- **Gloss highlight:** white plate (`0.22*Size × 0.06*Size × 0.18*Size`,
-  Transparency 0.25, tilted) on the dome's front slope.
-- **Cute face on the curved front belly (-Z):** black eyes `0.2*Size`
-  square at `0.18*Size` height with white sparkles, small black mouth,
-  pink cheeks (250,150,170, Transparency 0.3). Eyes must read at a distance.
-- **One signature flair per variant**, readable in silhouette, seated on
-  the dome top (`0.72*Size`). Never two competing flairs.
-- **Part budget max ~28.** Egg body is 12 row-merged parts; base model is
-  21 parts (12 body, core, gloss, 2× eye/sparkle/cheek, mouth); flair adds
-  2–7. Current range: 23–28 (Swamp highest at 28). ✔
-- Name BillboardGui above the head (MaxDistance 70), boing sound in body.
+Reference: Euce's uploaded image `workspace/user/media_library/image/slime.jpeg`
+— smooth green dome slime with scalloped melted skirt, big white round eyes,
+black open mouth, floating droplet. Implemented Dec 19, 2026, replacing the
+egg-voxel dome.
+
+- **Smooth dome body:** squashed sphere (PartType.Ball), diameter
+  `1.25*Size`, ball height `0.95*Size` centered at `0.32*Size` so the
+  bottom clips below ground; visible dome height `0.8*Size`, semi-squished
+  flat circle. Near-solid glossy jelly, Transparency **0.12**. No inner
+  core, no accent cap, no voxel steps.
+- **Scalloped melted skirt:** 11 flattened points around the base at ground
+  level, alternating length (`0.46/0.36*Size`), pitched outer-end-down,
+  color = body lerped 35% toward accent, Transparency 0.1.
+- **Face:** big round **white** eyes (`0.3*Size` balls, no pupils/sparkles)
+  low on the front at `0.34*Size` height, bulging; small black open mouth
+  (two angled boxes) below between eyes. No cheeks.
+- **Floating droplet:** teardrop stack of 3 shrinking balls above the dome
+  (base center `1.14*Size`, tip ~`1.55*Size`), body color lerped 25%
+  toward accent; Aqua droplet 1.35× and accent blue. Universal trait.
+  Under squash animation the droplet rides the squash (offsets scale).
+- **One small flair per variant**, offset to the dome side so it never
+  fights the droplet: sprout, mushroom+drips, surface bubbles, flower,
+  snow cap, ember cracks, shards, gas bubbles, crown.
+- **Part budget max ~30.** Base model 20 parts (body, 11 skirt, gloss,
+  2 eyes, 2 mouth, 3 droplet); flair adds 2–5. Range 22–26. ✔
+- Name BillboardGui above the droplet (world ~`1.8*Size`, MaxDistance 70),
+  boing sound in body.
 
 ### Color rules
 
@@ -48,7 +53,7 @@ until it lands in Config/SlimeManager and passes the quality checker.
 
 Volume-preserving squash: `sxz = 1 / sqrt(sy)` — squash down, bulge out;
 stretch up, pull in. All parts scale/offset from stored base values.
-The egg starts semi-squished (height 0.72×Size vs diameter 1.15×Size), so
+The dome starts semi-squished (visible height 0.8×Size vs diameter 1.25×Size), so
 land squash (sy 0.5) reads as a flat jelly pancake and launch stretch
 (sy 1.32) briefly makes it near-round — the contrast is the satisfaction.
 
@@ -115,7 +120,7 @@ Personalities:
   at 1× (half that on the matching biome floor). No trap purchases.
 - Stat totals scale with rarity: wild 90–113, hybrids 131–149,
   Golden 159 (highest, as the trophy should be).
-- Part counts 23–28 (egg body), inside the max-28 budget. ✔
+- Part counts 22–26 (dome+skirt body), inside the max-30 budget. ✔
 - Size carries identity at the extremes: Golden smallest (1.7),
   Crystal biggest (2.3). ✔
 
@@ -244,4 +249,4 @@ SlimeManager change plus quality-checker verification before delivery.
 
 > Update Dec 19, 2026: flag fixes 1 (Earth→Crystal 1.5×), 2 (Magma goop 32),
 > 4-Desert (body color deepened to 245,178,92), and 5 (Aqua droplet flair)
-> are implemented in Config/SlimeManager. Egg voxel dome is now the identity.
+> are implemented in Config/SlimeManager. Egg voxel dome was the identity until the Dec 19 reference redesign (smooth dome + skirt + white eyes + droplet).
