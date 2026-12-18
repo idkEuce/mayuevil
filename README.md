@@ -44,7 +44,7 @@ Each of the **6 players** owns a tower. The tower goes up:
 - Floor capacity upgrades (+5) and teleporting via the **Tower menu**.
 - Deposit carried slimes at each floor's gate prompt.
 
-Tower slimes are tiny jelly voxel cubes with squash-and-stretch hop animation;
+Tower slimes are dome jelly slimes with scalloped skirt and floating droplet with squash-and-stretch hop animation;
 they drop **goop orbs** over time — walk over orbs to collect goop, the currency.
 
 ## PvP arena
@@ -66,7 +66,7 @@ Set **Game Settings → Places → Max Players = 6** when publishing.
 ### Option B: Rojo (edit code in VS Code)
 ```bash
 rojo serve        # then connect with the Rojo Studio plugin
-rojo build -o SlimeRanchGoopGardens.rbxl
+rojo build -o SlimeRanchGoopGardens.rbxl  # WARNING: overwrites the baked editor place with a runtime-build place; re-bake with Lune after
 ```
 
 ## Project layout
@@ -79,13 +79,51 @@ src/
   ServerScriptService/
     Main.server.lua             -- bootstrap: remotes + manager startup
     MapBuilder.lua              -- continent tiles, hedge+gates, exchange building, towers, arena
-    SlimeManager.lua            -- tiny jelly voxel slimes, squash hop AI, catching, goop orbs
+    SlimeManager.lua            -- dome jelly slimes, squash hop AI, catching, goop orbs
     PlayerManager.lua           -- towers/floors, carry, goop, unlocks/upgrades, DataStore
     ShopManager.lua             -- buy / sell / vacuum upgrade
     SynthesisManager.lua        -- combine two slimes into hybrids
     BattleManager.lua           -- FF-style turn-based PvP
+    BakedMapRefs.lua            -- collects mapRefs from baked Workspace/Map (Role attributes)
   StarterPlayerScripts/
     ClientMain.client.lua       -- HUD, shop/tower/synthesis GUIs, battle GUI, toasts, music
 ```
 
 Tuning lives in `Config.lua`.
+
+## Editor workflow (see everything in Studio, not only at runtime)
+
+`SlimeRanchGoopGardens.rbxl` is **baked** with Lune: the whole map exists in
+the place file, so opening it in Roblox Studio shows everything in editor
+mode. Re-bake after code/map changes:
+
+```bash
+~/.local/bin/lune run tools/bake.luau
+```
+
+Explorer tree in the baked place:
+
+```
+Workspace
+  Map/                 -- continent, garden, hedge+gates, exchange, arena
+    Towers/Tower1..6   -- round dungeon towers (floors, gates, signs, prompts)
+    Biomes/  Borders/
+  Slimes/  GoopOrbs/   -- runtime folders (empty in editor)
+  SpawnLocation
+ServerStorage
+  Library/             -- 3D library: copy models from here into the map
+    Slimes/            -- one display model per slime variant
+    Decor/  Structures/
+ReplicatedStorage/Config
+ServerScriptService/Main + manager ModuleScripts
+StarterPlayer/StarterPlayerScripts/ClientMain
+Lighting (Atmosphere, fog, afternoon sun)
+```
+
+Place your own models/designs by copying from `ServerStorage/Library` into
+`Workspace/Map` (or building new folders beside it). At runtime the game
+uses the baked map when present (`BakedMapRefs.Collect()` reads the `Role`
+attributes on gates, signs, prompts and floor markers), so **editor edits
+persist** — but keep those tagged parts/attributes intact or the collector
+rejects the map. Delete `Workspace/Map` to force a full runtime rebuild
+from `MapBuilder.Build()` (Rojo-built places work this way too).

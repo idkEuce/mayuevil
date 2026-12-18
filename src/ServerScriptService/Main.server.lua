@@ -30,13 +30,16 @@ makeRemote("SynthesisUpdate") -- server -> client: { Open=bool, Carry={typeIds} 
 
 -- Managers --------------------------------------------------------------
 local MapBuilder = require(ServerScriptService:WaitForChild("MapBuilder"))
+local BakedMapRefs = require(ServerScriptService:WaitForChild("BakedMapRefs"))
 local SlimeManager = require(ServerScriptService:WaitForChild("SlimeManager"))
 local PlayerManager = require(ServerScriptService:WaitForChild("PlayerManager"))
 local ShopManager = require(ServerScriptService:WaitForChild("ShopManager"))
 local BattleManager = require(ServerScriptService:WaitForChild("BattleManager"))
 local SynthesisManager = require(ServerScriptService:WaitForChild("SynthesisManager"))
 
-local mapRefs = MapBuilder.Build()
+-- Prefer the baked editor map (Workspace/Map) so Studio edits persist;
+-- fall back to building the map at runtime when no baked map is present.
+local mapRefs = BakedMapRefs.Collect() or MapBuilder.Build()
 
 PlayerManager.Init(mapRefs, remotes, SlimeManager)
 SlimeManager.Init(mapRefs, PlayerManager)

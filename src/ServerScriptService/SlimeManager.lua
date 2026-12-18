@@ -264,11 +264,24 @@ local function captureParts(model)
 	for _, desc in ipairs(model:GetDescendants()) do
 		if desc:IsA("BasePart") then
 			local localCF = pivot:Inverse() * desc.CFrame
+			-- Tag parts that get extra life in applyTransform (droplet bob,
+			-- skirt ripple, eye blink) by name.
+			local kind = nil
+			if desc.Name == "Droplet" or desc.Name == "DropletMid"
+				or desc.Name == "DropletTip" then
+				kind = "Droplet"
+			elseif desc.Name == "Skirt" then
+				kind = "Skirt"
+			elseif desc.Name == "Eye" then
+				kind = "Eye"
+			end
 			table.insert(entries, {
 				Part = desc,
 				BaseSize = desc.Size,
 				BaseOffset = localCF.Position,
 				BaseRotation = localCF - localCF.Position,
+				Kind = kind,
+				RingAngle = math.atan2(localCF.Position.Z, localCF.Position.X),
 			})
 		end
 	end
@@ -281,13 +294,56 @@ end
 local function applyTransform(state, originPos, facingAngle, sy)
 	local sxz = 1 / math.sqrt(sy)
 	local originCF = CFrame.new(originPos) * CFrame.Angles(0, facingAngle, 0)
+	-- Life details, computed once per frame (no extra loops):
+	-- droplet bobs and lags the squash, skirt ripples, eyes blink.
+	local now = os.clock()
+	if not state.Phase then -- lazy init for safety
+		state.Phase = math.random() * math.pi * 2
+		state.BirthTime = now
+		state.DropletSy = 1
+		state.NextBlink = now + 1 + math.random() * 4
+		state.BlinkUntil = 0
+	end
+	local t = now - state.BirthTime
+	local s = state.SlimeSize or 2
+	-- Droplet follows squash with lag (jelly inertia) + gentle bob/sway.
+	state.DropletSy = state.DropletSy + (sy - state.DropletSy) * 0.18
+	local dropletBob = math.sin(t * 2.6 + state.Phase) * 0.05 * s
+	local dropletSway = math.sin(t * 1.7 + state.Phase) * 0.02 * s
+	-- Blink schedule: brief eye squash every 2.5-5s, random per slime.
+	if now >= state.NextBlink then
+		state.BlinkUntil = now + 0.13
+		state.NextBlink = now + 2.5 + math.random() * 2.5
+	end
+	local eyeScaleY = 1
+	if now < state.BlinkUntil then
+		local phase = 1 - (state.BlinkUntil - now) / 0.13
+		eyeScaleY = 1 - 0.9 * math.sin(phase * math.pi)
+	end
 	for _, entry in ipairs(state.Parts) do
 		if entry.Part.Parent then
-			entry.Part.Size = entry.BaseSize * Vector3.new(sxz, sy, sxz)
+			local sizeY = sy
 			local localPos = Vector3.new(
 				entry.BaseOffset.X * sxz,
 				entry.BaseOffset.Y * sy,
 				entry.BaseOffset.Z * sxz)
+			if entry.Kind == "Droplet" then
+				localPos = Vector3.new(
+					entry.BaseOffset.X * sxz + dropletSway,
+					entry.BaseOffset.Y * state.DropletSy + dropletBob,
+					entry.BaseOffset.Z * sxz)
+			elseif entry.Kind == "Skirt" then
+				-- Melted ripple travelling around the skirt ring.
+				local wave = math.sin(t * 7 - entry.RingAngle * 3 + state.Phase)
+				local radial = 1 + wave * 0.03
+				localPos = Vector3.new(
+					localPos.X * radial,
+					localPos.Y + wave * 0.02 * s,
+					localPos.Z * radial)
+			elseif entry.Kind == "Eye" then
+				sizeY = sy * eyeScaleY
+			end
+			entry.Part.Size = entry.BaseSize * Vector3.new(sxz, sizeY, sxz)
 			entry.Part.CFrame = originCF * CFrame.new(localPos) * entry.BaseRotation
 		end
 	end
@@ -391,13 +447,16 @@ local function hopOnce(model, state, targetPos)
 end
 
 local function randomPointInBounds(state)
+	-- Circular clamp: round tower floors must not sample square corners
+	-- that lie outside the curved wall.
 	local margin = state.SlimeSize
-	local halfX = math.max(state.BoundsSize.X / 2 - margin, 0.5)
-	local halfZ = math.max(state.BoundsSize.Z / 2 - margin, 0.5)
+	local maxR = math.max(math.min(state.BoundsSize.X, state.BoundsSize.Z) / 2 - margin, 0.5)
+	local angle = math.random() * math.pi * 2
+	local radius = math.sqrt(math.random()) * maxR
 	return Vector3.new(
-		state.BoundsCenter.X + (math.random() * 2 - 1) * halfX,
+		state.BoundsCenter.X + math.cos(angle) * radius,
 		state.GroundY,
-		state.BoundsCenter.Z + (math.random() * 2 - 1) * halfZ)
+		state.BoundsCenter.Z + math.sin(angle) * radius)
 end
 
 -- Picks a wander target. Wild slimes (state.BiomeId set) rejection-sample
@@ -449,12 +508,13 @@ local function spawnGoopOrb(model, state)
 	local radius = math.random(20, 50) / 10
 	local pos = state.Position + Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
 	-- Keep the orb inside the floor bounds
-	local halfX = math.max(state.BoundsSize.X / 2 - 1.2, 0.5)
-	local halfZ = math.max(state.BoundsSize.Z / 2 - 1.2, 0.5)
-	pos = Vector3.new(
-		math.clamp(pos.X, state.BoundsCenter.X - halfX, state.BoundsCenter.X + halfX),
-		state.GroundY + 0.9,
-		math.clamp(pos.Z, state.BoundsCenter.Z - halfZ, state.BoundsCenter.Z + halfZ))
+	local maxR = math.max(math.min(state.BoundsSize.X, state.BoundsSize.Z) / 2 - 1.2, 0.5)
+	local offset = Vector3.new(pos.X - state.BoundsCenter.X, 0, pos.Z - state.BoundsCenter.Z)
+	if offset.Magnitude > maxR then
+		offset = offset.Unit * maxR
+	end
+	pos = Vector3.new(state.BoundsCenter.X + offset.X, state.GroundY + 0.9,
+		state.BoundsCenter.Z + offset.Z)
 
 	local orbSize = multiplier > 1 and 0.9 or 0.7
 	local orb = Instance.new("Part")
@@ -575,6 +635,12 @@ function SlimeManager.StartWander(model, boundsCenter, boundsSize, opts)
 		BiomeCenter = opts.BiomeId and Config.BiomeById[opts.BiomeId]
 			and Config.BiomeById[opts.BiomeId].Center or boundsCenter,
 		Boing = model.PrimaryPart and model.PrimaryPart:FindFirstChild("Boing"),
+		-- Life-detail timing (droplet bob, skirt ripple, blink)
+		Phase = math.random() * math.pi * 2,
+		BirthTime = os.clock(),
+		DropletSy = 1,
+		NextBlink = os.clock() + 1 + math.random() * 4,
+		BlinkUntil = 0,
 	}
 	wanderStates[model] = state
 	applyTransform(state, state.Position, state.Facing, 1)

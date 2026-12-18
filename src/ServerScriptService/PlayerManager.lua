@@ -148,9 +148,11 @@ local function setGateOpen(gate, open)
 		if open then
 			part.Transparency = 1
 			part.CanCollide = false
+			part.CanQuery = false -- don't block deposit prompt line of sight
 		else
 			part.Transparency = gateOriginals[part].Transparency
 			part.CanCollide = gateOriginals[part].CanCollide
+			part.CanQuery = true
 		end
 	end
 end
@@ -215,11 +217,18 @@ local function spawnTowerSlime(player, data, floorIndex, typeId)
 		return false
 	end
 	local floorRefs = tower.Floors[floorIndex]
+	if not floorRefs then
+		return false
+	end
 	local center = floorRefs.Center
 	local size = floorRefs.Size
 	local model = slimeManager.CreateSlimeModel(typeId)
-	local x = center.X + (math.random() - 0.5) * math.max(size.X - 4, 1)
-	local z = center.Z + (math.random() - 0.5) * math.max(size.Z - 4, 1)
+	-- Circular sample inside the round floor (no square corners in walls).
+	local spawnAngle = math.random() * math.pi * 2
+	local spawnRadius = math.sqrt(math.random())
+		* math.max(math.min(size.X, size.Z) / 2 - 2, 0.5)
+	local x = center.X + math.cos(spawnAngle) * spawnRadius
+	local z = center.Z + math.sin(spawnAngle) * spawnRadius
 	model:PivotTo(CFrame.new(x, center.Y, z))
 	model.Parent = slimesFolder
 	local multiplier = 1
@@ -515,6 +524,10 @@ local function onTowerAction(player, action, floorIndex)
 		PlayerManager.UpgradeFloorCapacity(player, floorIndex)
 	elseif action == "Teleport" then
 		PlayerManager.TeleportToFloor(player, floorIndex)
+	elseif action == "Deposit" then
+		PlayerManager.DepositToFloor(player, floorIndex)
+	elseif action == "Withdraw" then
+		PlayerManager.WithdrawFromFloor(player, floorIndex)
 	end
 end
 
@@ -755,6 +768,44 @@ function PlayerManager.DepositToFloor(player, floorIndex)
 	PlayerManager.SendTowerState(player)
 end
 
+-- Move ONE slime (the last one placed) from a floor back into the vacuum.
+-- Used by the tower UI so players can rearrange/sell/synthesize tower slimes.
+function PlayerManager.WithdrawFromFloor(player, floorIndex)
+	local data = playerData[player]
+	if not data or not isValidFloor(floorIndex) then
+		return
+	end
+	if not data.TowerIndex then
+		notify(player, "You don't have a tower to withdraw from.", "bad")
+		return
+	end
+	local floor = data.Floors[floorIndex]
+	if not floor.Unlocked then
+		notify(player, Config.FloorName(floorIndex) .. " is locked.", "bad")
+		return
+	end
+	if #floor.Slimes == 0 then
+		notify(player, Config.FloorName(floorIndex) .. " has no slimes to withdraw.", "info")
+		return
+	end
+	if #data.Carry >= data.CarryCapacity then
+		notify(player, "Your vacuum is full! Sell or deposit slimes first.", "bad")
+		return
+	end
+	local entry = table.remove(floor.Slimes)
+	if entry.Model then
+		slimeManager.RemoveSlime(entry.Model)
+	end
+	table.insert(data.Carry, entry.TypeId)
+	local slimeType = Config.SlimeTypes[entry.TypeId]
+	local name = slimeType and slimeType.Name or entry.TypeId
+	notify(player, "Withdrew a " .. name .. " from " .. Config.FloorName(floorIndex)
+		.. " into your vacuum.", "good")
+	syncStats(player)
+	updateFloorSigns(player)
+	PlayerManager.SendTowerState(player)
+end
+
 -- Place a slime (e.g. from the shop): matching biome floor first (double
 -- goop), then the lowest freezone floor with space, then the vacuum.
 function PlayerManager.AddSlimeToTower(player, typeId)
@@ -881,8 +932,9 @@ function PlayerManager.TeleportToFloor(player, floorIndex)
 	end
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if root and tower.Floors[floorIndex].TeleportCFrame then
-		root.CFrame = tower.Floors[floorIndex].TeleportCFrame
+	local floorRefs = tower.Floors[floorIndex]
+	if root and floorRefs and floorRefs.TeleportCFrame then
+		root.CFrame = floorRefs.TeleportCFrame
 	end
 end
 
