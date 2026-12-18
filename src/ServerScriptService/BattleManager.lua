@@ -195,7 +195,7 @@ end
 local function makeFighter(player)
 	local typeId = playerManager.GetLeadSlimeType(player)
 	if not typeId or not Config.SlimeTypes[typeId] then
-		typeId = "Meadow"
+		typeId = "Forest"
 	end
 	local stats = Config.SlimeTypes[typeId]
 	local maxHP = stats.HP * 3 -- scaled up so FF battles last several turns

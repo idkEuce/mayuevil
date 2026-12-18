@@ -1,7 +1,8 @@
 -- SlimeManager.lua
--- Creates blocky voxel slime models, runs their squash-and-stretch hop
--- wander animation, spawns wild slimes in biomes with catch prompts, and
--- generates collectible goop orbs for slimes living in player pens.
+-- Tiny jelly voxel slimes: model construction (translucent jelly cube body,
+-- per-type flair), extra-squishy squash-and-stretch hop wander with jelly
+-- wobble, wild biome spawning with catch prompts, and goop orb generation
+-- for slimes living in a player's dungeon-garden tower.
 
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Config"))
 local Players = game:GetService("Players")
@@ -10,7 +11,6 @@ local Workspace = game:GetService("Workspace")
 
 local SlimeManager = {}
 
-local mapRefs = nil
 local playerManager = nil
 local wanderStates = {} -- [model] = state, guards against double loops
 
@@ -25,25 +25,25 @@ local function getFolder(name)
 end
 
 ----------------------------------------------------------------------
--- Model construction
+-- Model construction: tiny jelly voxel cube
 ----------------------------------------------------------------------
 
--- Builds a voxel slime with its origin at the bottom center of the body.
--- Front of the slime faces -Z. No catch prompt here; Init adds it for wild.
+-- Builds a tiny jelly slime with origin at the bottom center of the body.
+-- Front faces -Z. No catch prompt here; Init adds it for wild slimes.
 function SlimeManager.CreateSlimeModel(typeId)
 	local slimeType = Config.SlimeTypes[typeId]
-	local s = slimeType.Size
-	local bodyH = s * 0.85
+	local s = slimeType.Size -- about 2 studs: tiny!
+	local bodyH = s * 0.82
 
 	local model = Instance.new("Model")
 	model.Name = slimeType.Name
 	model:SetAttribute("SlimeType", typeId)
 
-	local function addPart(name, size, offset, color, material, transparency)
+	local function addPart(name, size, offset, color, material, transparency, rotation)
 		local part = Instance.new("Part")
 		part.Name = name
 		part.Size = size
-		part.CFrame = CFrame.new(offset)
+		part.CFrame = CFrame.new(offset) * (rotation or CFrame.new())
 		part.Color = color
 		part.Material = material or Enum.Material.SmoothPlastic
 		part.Transparency = transparency or 0
@@ -57,51 +57,132 @@ function SlimeManager.CreateSlimeModel(typeId)
 		return part
 	end
 
-	-- Main body cube
+	-- Main jelly body cube: translucent and glossy
 	local body = addPart("Body", Vector3.new(s, bodyH, s),
-		Vector3.new(0, bodyH / 2, 0), slimeType.Color, Enum.Material.SmoothPlastic, 0.12)
+		Vector3.new(0, bodyH / 2, 0), slimeType.Color,
+		Enum.Material.SmoothPlastic, 0.32)
 	body.CanQuery = true -- so the catch prompt can detect players
 	model.PrimaryPart = body
 
-	-- Smaller top cube (the classic slime "cap")
-	local topSize = s * 0.62
-	addPart("Top", Vector3.new(topSize, s * 0.5, topSize),
-		Vector3.new(0, bodyH + s * 0.5 / 2 - 0.12, 0),
-		slimeType.AccentColor, Enum.Material.SmoothPlastic, 0.05)
+	-- Smaller top cube (jelly cap)
+	local topH = s * 0.45
+	local topCenterY = bodyH + topH / 2 - 0.08
+	local topY = topCenterY + topH / 2 -- top surface of the cap
+	addPart("Top", Vector3.new(s * 0.6, topH, s * 0.6),
+		Vector3.new(0, topCenterY, 0), slimeType.AccentColor,
+		Enum.Material.SmoothPlastic, 0.18)
 
-	-- Glowing inner core, visible through the translucent body
-	addPart("Core", Vector3.new(s * 0.34, s * 0.34, s * 0.34),
-		Vector3.new(0, bodyH * 0.5, 0), slimeType.AccentColor, Enum.Material.Neon, 0)
+	-- Glowing inner core, visible through the jelly
+	addPart("Core", Vector3.new(s * 0.38, s * 0.38, s * 0.38),
+		Vector3.new(0, bodyH * 0.48, 0), slimeType.AccentColor,
+		Enum.Material.Neon, 0)
 
-	-- Face on the -Z side: eyes, sparkles, mouth, cheeks
+	-- Gloss highlight on the top-front corner of the cap
+	addPart("Gloss", Vector3.new(s * 0.3, s * 0.08, s * 0.3),
+		Vector3.new(-s * 0.16, topY + 0.01, -s * 0.16),
+		Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic, 0.25)
+
+	-- Cute face on the -Z side: big eyes, sparkles, mouth, cheeks
 	local faceZ = -s / 2
 	local black = Color3.fromRGB(30, 30, 35)
+	local white = Color3.fromRGB(255, 255, 255)
 	for _, side in ipairs({ -1, 1 }) do
-		addPart("Eye", Vector3.new(0.34, 0.5, 0.12),
-			Vector3.new(side * s * 0.22, bodyH * 0.62, faceZ - 0.04), black)
-		addPart("Sparkle", Vector3.new(0.13, 0.13, 0.06),
-			Vector3.new(side * s * 0.22 - 0.07, bodyH * 0.62 + 0.13, faceZ - 0.11),
-			Color3.fromRGB(255, 255, 255))
-		addPart("Cheek", Vector3.new(0.5, 0.28, 0.08),
-			Vector3.new(side * s * 0.37, bodyH * 0.38, faceZ - 0.02),
-			Color3.fromRGB(250, 150, 170), Enum.Material.SmoothPlastic, 0.25)
+		addPart("Eye", Vector3.new(s * 0.22, s * 0.3, 0.08),
+			Vector3.new(side * s * 0.24, bodyH * 0.6, faceZ - 0.03), black)
+		addPart("Sparkle", Vector3.new(s * 0.09, s * 0.09, 0.05),
+			Vector3.new(side * s * 0.24 - s * 0.04, bodyH * 0.6 + s * 0.07, faceZ - 0.08),
+			white)
+		addPart("Cheek", Vector3.new(s * 0.3, s * 0.16, 0.05),
+			Vector3.new(side * s * 0.38, bodyH * 0.4, faceZ - 0.02),
+			Color3.fromRGB(250, 150, 170), Enum.Material.SmoothPlastic, 0.3)
 	end
-	addPart("Mouth", Vector3.new(0.55, 0.2, 0.1),
-		Vector3.new(0, bodyH * 0.4, faceZ - 0.03), black)
+	addPart("Mouth", Vector3.new(s * 0.26, s * 0.1, 0.06),
+		Vector3.new(0, bodyH * 0.36, faceZ - 0.03), black)
 
-	-- Name label floating above
+	-- Per-type flair
+	if typeId == "Forest" then
+		-- Leaf sprout on top
+		local leafGreen = Color3.fromRGB(80, 190, 85)
+		addPart("SproutStem", Vector3.new(0.12, 0.35, 0.12),
+			Vector3.new(0, topY + 0.15, 0), slimeType.AccentColor)
+		addPart("LeafL", Vector3.new(0.45, 0.12, 0.28),
+			Vector3.new(-0.22, topY + 0.38, 0), leafGreen, nil, 0,
+			CFrame.Angles(0, 0, 0.5))
+		addPart("LeafR", Vector3.new(0.45, 0.12, 0.28),
+			Vector3.new(0.22, topY + 0.38, 0), leafGreen, nil, 0,
+			CFrame.Angles(0, 0, -0.5))
+	elseif typeId == "Aqua" then
+		-- Bubbles floating inside the jelly
+		local bubbleSpots = {
+			{ s * 0.24, bodyH * 0.72, s * 0.12, 0.2 },
+			{ -s * 0.27, bodyH * 0.45, -s * 0.05, 0.26 },
+			{ s * 0.05, bodyH * 0.28, s * 0.27, 0.15 },
+		}
+		for _, spot in ipairs(bubbleSpots) do
+			addPart("Bubble", Vector3.new(spot[4], spot[4], spot[4]),
+				Vector3.new(spot[1], spot[2], spot[3]), white,
+				Enum.Material.SmoothPlastic, 0.35)
+		end
+	elseif typeId == "Desert" then
+		-- Tiny cactus flower
+		addPart("FlowerStem", Vector3.new(0.1, 0.3, 0.1),
+			Vector3.new(s * 0.15, topY + 0.12, 0), Color3.fromRGB(70, 160, 90))
+		addPart("FlowerPetals", Vector3.new(0.42, 0.14, 0.42),
+			Vector3.new(s * 0.15, topY + 0.32, 0), Color3.fromRGB(245, 130, 170))
+		addPart("FlowerCenter", Vector3.new(0.18, 0.16, 0.18),
+			Vector3.new(s * 0.15, topY + 0.4, 0), Color3.fromRGB(255, 215, 80))
+	elseif typeId == "Frost" then
+		-- Snow cap layer + snowball
+		local snow = Color3.fromRGB(245, 250, 255)
+		addPart("SnowCap", Vector3.new(s * 0.68, s * 0.22, s * 0.68),
+			Vector3.new(0, topY + s * 0.07, 0), snow)
+		addPart("Snowball", Vector3.new(s * 0.2, s * 0.2, s * 0.2),
+			Vector3.new(s * 0.18, topY + s * 0.24, -s * 0.1), snow)
+	elseif typeId == "Magma" then
+		-- Glowing ember cracks on the sides/back
+		local ember = Color3.fromRGB(255, 140, 40)
+		addPart("Ember", Vector3.new(0.08, 0.3, 0.18),
+			Vector3.new(s / 2 + 0.01, bodyH * 0.55, s * 0.15), ember,
+			Enum.Material.Neon, 0, CFrame.Angles(0.4, 0, 0))
+		addPart("Ember", Vector3.new(0.08, 0.24, 0.16),
+			Vector3.new(-s / 2 - 0.01, bodyH * 0.35, -s * 0.1), ember,
+			Enum.Material.Neon, 0, CFrame.Angles(-0.3, 0, 0))
+		addPart("Ember", Vector3.new(0.18, 0.28, 0.08),
+			Vector3.new(s * 0.2, bodyH * 0.72, s / 2 + 0.01), ember,
+			Enum.Material.Neon, 0, CFrame.Angles(0, 0, 0.35))
+	elseif typeId == "Crystal" then
+		-- Crystal shards growing from the cap
+		addPart("Shard", Vector3.new(s * 0.28, s * 0.85, s * 0.28),
+			Vector3.new(s * 0.08, topY + s * 0.3, 0), slimeType.AccentColor,
+			Enum.Material.Neon, 0.1, CFrame.Angles(-0.15, 0, 0.35))
+		addPart("ShardSmall", Vector3.new(s * 0.18, s * 0.5, s * 0.18),
+			Vector3.new(-s * 0.26, topY + s * 0.16, s * 0.08), slimeType.Color,
+			Enum.Material.Neon, 0.1, CFrame.Angles(0.1, 0, -0.5))
+	elseif typeId == "Golden" then
+		-- Little crown: band + four points
+		local gold = Color3.fromRGB(255, 200, 40)
+		addPart("CrownBand", Vector3.new(s * 0.55, s * 0.16, s * 0.55),
+			Vector3.new(0, topY + s * 0.06, 0), gold, Enum.Material.Neon, 0)
+		for _, corner in ipairs({ { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
+			addPart("CrownPoint", Vector3.new(s * 0.14, s * 0.26, s * 0.14),
+				Vector3.new(corner[1] * s * 0.2, topY + s * 0.24, corner[2] * s * 0.2),
+				gold, Enum.Material.Neon, 0)
+		end
+	end
+
+	-- Name label floating above (small, for a tiny slime)
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "NameLabel"
-	billboard.Size = UDim2.new(4.5, 0, 1, 0)
-	billboard.StudsOffset = Vector3.new(0, bodyH + s * 0.5 + 1.1, 0)
+	billboard.Size = UDim2.new(3, 0, 0.75, 0)
+	billboard.StudsOffset = Vector3.new(0, topY + 0.85, 0)
 	billboard.AlwaysOnTop = false
-	billboard.MaxDistance = 90
+	billboard.MaxDistance = 70
 	billboard.Parent = body
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.new(1, 0, 1, 0)
 	label.BackgroundTransparency = 1
 	label.Text = slimeType.Name
-	label.TextColor3 = Color3.fromRGB(255, 255, 255)
+	label.TextColor3 = white
 	label.TextStrokeTransparency = 0.35
 	label.Font = Enum.Font.GothamBold
 	label.TextScaled = true
@@ -111,8 +192,8 @@ function SlimeManager.CreateSlimeModel(typeId)
 	local boing = Instance.new("Sound")
 	boing.Name = "Boing"
 	boing.SoundId = Config.Audio.Sfx.Boing
-	boing.Volume = 0.25
-	boing.RollOffMaxDistance = 40
+	boing.Volume = 0.22
+	boing.RollOffMaxDistance = 35
 	boing.Parent = body
 
 	model.WorldPivot = CFrame.new(0, 0, 0)
@@ -120,7 +201,7 @@ function SlimeManager.CreateSlimeModel(typeId)
 end
 
 ----------------------------------------------------------------------
--- Squash-and-stretch hop wander
+-- Extra-squishy jelly hop wander
 ----------------------------------------------------------------------
 
 local function captureParts(model)
@@ -142,6 +223,7 @@ end
 
 -- Places every part for a given origin position, facing angle and squash.
 -- sy < 1 squashes down (XZ bulges out), sy > 1 stretches up (XZ pulls in).
+-- Volume-preserving bulge: sxz = 1 / sqrt(sy).
 local function applyTransform(state, originPos, facingAngle, sy)
 	local sxz = 1 / math.sqrt(sy)
 	local originCF = CFrame.new(originPos) * CFrame.Angles(0, facingAngle, 0)
@@ -191,10 +273,10 @@ local function hopOnce(model, state, targetPos)
 	local delta = targetPos - startPos
 	delta = Vector3.new(delta.X, 0, delta.Z)
 	local dist = delta.Magnitude
-	if dist < 0.5 then
+	if dist < 0.4 then
 		return true
 	end
-	local step = math.min(6, dist)
+	local step = math.min(4.5, dist)
 	local dir = delta.Unit
 	local endPos = startPos + dir * step
 	endPos = Vector3.new(endPos.X, state.GroundY, endPos.Z)
@@ -202,51 +284,61 @@ local function hopOnce(model, state, targetPos)
 	local targetFacing = math.atan2(-dir.X, -dir.Z)
 	local startFacing = state.Facing
 
-	-- Squash down + turn toward target
-	local ok = animate(model, 0.12, function(t)
-		local sy = lerp(1, 0.72, t)
-		applyTransform(state, startPos, lerpAngle(startFacing, targetFacing, t), sy)
+	-- Anticipation: deep squash + turn toward target
+	local ok = animate(model, 0.14, function(t)
+		applyTransform(state, startPos,
+			lerpAngle(startFacing, targetFacing, t), lerp(1, 0.55, t))
 	end)
 	if not ok then return false end
 
-	-- Stretch up and arc through the air
-	ok = animate(model, 0.32, function(t)
+	-- Launch: big stretch, parabolic arc, settle toward normal
+	ok = animate(model, 0.34, function(t)
 		local pos = startPos:Lerp(endPos, t)
-		pos = pos + Vector3.new(0, math.sin(t * math.pi) * 2.2, 0)
-		local sy = lerp(1.18, 1.0, t)
+		pos = pos + Vector3.new(0, math.sin(t * math.pi) * 1.6, 0)
+		local sy
+		if t < 0.35 then
+			sy = lerp(0.55, 1.32, t / 0.35)
+		else
+			sy = lerp(1.32, 0.95, (t - 0.35) / 0.65)
+		end
 		applyTransform(state, pos, targetFacing, sy)
 	end)
 	if not ok then return false end
 
-	-- Land squash + occasional boing
+	-- Land: hard squash + occasional high-pitched boing (tiny slime!)
 	if state.Boing and math.random() < 0.4 then
-		state.Boing.PlaybackSpeed = 0.9 + math.random() * 0.5
+		state.Boing.PlaybackSpeed = 1.0 + math.random() * 0.6
 		state.Boing:Play()
 	end
-	ok = animate(model, 0.1, function(t)
-		applyTransform(state, endPos, targetFacing, lerp(1, 0.7, t))
+	ok = animate(model, 0.07, function(t)
+		applyTransform(state, endPos, targetFacing, lerp(0.95, 0.5, t))
 	end)
 	if not ok then return false end
 
-	-- Recover to normal shape
-	ok = animate(model, 0.12, function(t)
-		applyTransform(state, endPos, targetFacing, lerp(0.7, 1, t))
+	-- Jelly wobble: damped oscillation around normal shape
+	ok = animate(model, 0.45, function(t)
+		local sec = t * 0.45
+		local sy = 1 - 0.5 * math.cos(sec * 28) * math.exp(-sec * 7)
+		applyTransform(state, endPos, targetFacing, sy)
 	end)
-	return ok
+	if not ok then return false end
+
+	applyTransform(state, endPos, targetFacing, 1)
+	return true
 end
 
-local function randomPointInBounds(center, size)
-	local margin = 6
-	local halfX = math.max(size.X / 2 - margin, 1)
-	local halfZ = math.max(size.Z / 2 - margin, 1)
+local function randomPointInBounds(state)
+	local margin = state.SlimeSize
+	local halfX = math.max(state.BoundsSize.X / 2 - margin, 0.5)
+	local halfZ = math.max(state.BoundsSize.Z / 2 - margin, 0.5)
 	return Vector3.new(
-		center.X + math.random(-halfX * 10, halfX * 10) / 10,
-		center.Y,
-		center.Z + math.random(-halfZ * 10, halfZ * 10) / 10)
+		state.BoundsCenter.X + (math.random() * 2 - 1) * halfX,
+		state.GroundY,
+		state.BoundsCenter.Z + (math.random() * 2 - 1) * halfZ)
 end
 
 ----------------------------------------------------------------------
--- Goop orbs (pen slimes only)
+-- Goop orbs (tower slimes with an owner)
 ----------------------------------------------------------------------
 
 local function countOrbsFor(owner)
@@ -259,27 +351,34 @@ local function countOrbsFor(owner)
 	return count
 end
 
-local function spawnGoopOrb(model, state, owner)
-	if countOrbsFor(owner) >= Config.MaxGoopOrbsPerPen then
+local function spawnGoopOrb(model, state)
+	local owner = state.Owner
+	if not owner or not owner.Parent then
+		return
+	end
+	if countOrbsFor(owner) >= Config.MaxGoopOrbsPerPlayer then
 		return
 	end
 	local typeId = model:GetAttribute("SlimeType")
 	local slimeType = Config.SlimeTypes[typeId]
+	local multiplier = state.GoopMultiplier or 1
+	local value = math.max(1, math.floor(slimeType.GoopValue * multiplier))
 
 	local angle = math.rad(math.random(0, 360))
-	local radius = math.random(30, 70) / 10
+	local radius = math.random(20, 50) / 10
 	local pos = state.Position + Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
-	-- Keep the orb inside the pen bounds
-	local halfX = state.BoundsSize.X / 2 - 1.5
-	local halfZ = state.BoundsSize.Z / 2 - 1.5
+	-- Keep the orb inside the floor bounds
+	local halfX = math.max(state.BoundsSize.X / 2 - 1.2, 0.5)
+	local halfZ = math.max(state.BoundsSize.Z / 2 - 1.2, 0.5)
 	pos = Vector3.new(
 		math.clamp(pos.X, state.BoundsCenter.X - halfX, state.BoundsCenter.X + halfX),
-		state.GroundY + 1.2,
+		state.GroundY + 0.9,
 		math.clamp(pos.Z, state.BoundsCenter.Z - halfZ, state.BoundsCenter.Z + halfZ))
 
+	local orbSize = multiplier > 1 and 0.9 or 0.7
 	local orb = Instance.new("Part")
 	orb.Name = "GoopOrb"
-	orb.Size = Vector3.new(0.9, 0.9, 0.9)
+	orb.Size = Vector3.new(orbSize, orbSize, orbSize)
 	orb.CFrame = CFrame.new(pos)
 	orb.Color = slimeType.Color
 	orb.Material = Enum.Material.Neon
@@ -288,7 +387,15 @@ local function spawnGoopOrb(model, state, owner)
 	orb.CanQuery = false
 	orb.CanTouch = true
 	orb:SetAttribute("OwnerUserId", owner.UserId)
-	orb:SetAttribute("Value", slimeType.GoopValue)
+	orb:SetAttribute("Value", value)
+	if multiplier > 1 then
+		-- Biome-floor bonus orb: bigger and glowing brighter
+		local light = Instance.new("PointLight")
+		light.Color = slimeType.Color
+		light.Brightness = 0.7
+		light.Range = 7
+		light.Parent = orb
+	end
 	orb.Parent = getFolder("GoopOrbs")
 
 	local collected = false
@@ -305,7 +412,7 @@ local function spawnGoopOrb(model, state, owner)
 			return
 		end
 		collected = true
-		playerManager.AddGoop(owner, slimeType.GoopValue)
+		playerManager.AddGoop(owner, value)
 		-- Play collect sound from a temp part so destroying the orb
 		-- does not cut it off.
 		local soundPart = Instance.new("Part")
@@ -333,7 +440,7 @@ local function spawnGoopOrb(model, state, owner)
 		local phase = math.random() * math.pi * 2
 		while orb.Parent and os.clock() - startTime < 120 do
 			local t = os.clock() - startTime
-			orb.CFrame = CFrame.new(pos + Vector3.new(0, math.sin(t * 3 + phase) * 0.35, 0))
+			orb.CFrame = CFrame.new(pos + Vector3.new(0, math.sin(t * 3 + phase) * 0.25, 0))
 				* CFrame.Angles(0, t * 2.2, 0)
 			task.wait(1 / 30)
 		end
@@ -343,12 +450,12 @@ local function spawnGoopOrb(model, state, owner)
 	end)
 end
 
-local function startGoopLoop(model, state, owner)
+local function startGoopLoop(model, state)
 	task.spawn(function()
-		-- Random offset so pen slimes do not all drop goop at once
+		-- Random offset so tower slimes do not all drop goop at once
 		task.wait(math.random() * Config.GoopInterval)
 		while model.Parent do
-			spawnGoopOrb(model, state, owner)
+			spawnGoopOrb(model, state)
 			task.wait(Config.GoopInterval)
 		end
 	end)
@@ -359,11 +466,18 @@ end
 ----------------------------------------------------------------------
 
 -- boundsCenter.Y is the ground height the slime hops on.
--- ownerPlayerOrNil set = pen slime (produces goop), nil = wild slime.
-function SlimeManager.StartWander(model, boundsCenter, boundsSize, ownerPlayerOrNil)
+-- opts nil = wild/display slime. opts = { Owner = player,
+-- GoopMultiplier = number } = tower slime that drops goop orbs.
+function SlimeManager.StartWander(model, boundsCenter, boundsSize, opts)
 	if wanderStates[model] then
 		return
 	end
+	if typeof(opts) == "Instance" then
+		opts = { Owner = opts } -- tolerate the old signature
+	end
+	opts = opts or {}
+	local typeId = model:GetAttribute("SlimeType")
+	local slimeType = Config.SlimeTypes[typeId]
 	local pivot = model:GetPivot()
 	local state = {
 		Parts = captureParts(model),
@@ -372,36 +486,43 @@ function SlimeManager.StartWander(model, boundsCenter, boundsSize, ownerPlayerOr
 		GroundY = boundsCenter.Y,
 		BoundsCenter = boundsCenter,
 		BoundsSize = boundsSize,
+		SlimeSize = slimeType and slimeType.Size or 2,
+		Owner = opts.Owner,
+		GoopMultiplier = opts.GoopMultiplier or 1,
 		Boing = model.PrimaryPart and model.PrimaryPart:FindFirstChild("Boing"),
 	}
 	wanderStates[model] = state
 	applyTransform(state, state.Position, state.Facing, 1)
 
-	if ownerPlayerOrNil then
-		startGoopLoop(model, state, ownerPlayerOrNil)
+	if state.Owner then
+		startGoopLoop(model, state)
 	end
 
 	task.spawn(function()
 		while model.Parent do
-			local target = randomPointInBounds(boundsCenter, boundsSize)
+			local target = randomPointInBounds(state)
 			-- Hop chain toward the target
 			while model.Parent do
 				local delta = target - state.Position
-				if Vector3.new(delta.X, 0, delta.Z).Magnitude < 2 then
+				if Vector3.new(delta.X, 0, delta.Z).Magnitude < 1.5 then
 					break
 				end
 				if not hopOnce(model, state, target) then
 					break
 				end
 			end
-			-- Idle pause with a gentle breathing squash
-			local idleTime = 0.4 + math.random() * 1.2
+			-- Idle pause with jelly breathing wobble
+			local idleTime = 0.5 + math.random() * 1.4
 			local idlePos = state.Position
 			local idleFacing = state.Facing
-			animate(model, idleTime, function(t)
-				local sy = 1 + math.sin(t * idleTime * 7) * 0.045
+			local idleStart = os.clock()
+			animate(model, idleTime, function()
+				local sy = 1 + 0.05 * math.sin((os.clock() - idleStart) * 6)
 				applyTransform(state, idlePos, idleFacing, sy)
 			end)
+			if model.Parent then
+				applyTransform(state, idlePos, idleFacing, 1)
+			end
 		end
 		wanderStates[model] = nil
 	end)
@@ -428,9 +549,9 @@ local function spawnWildSlime(biome)
 
 	local half = Config.BiomeSize / 2 - 15
 	local pos = Vector3.new(
-		biome.Center.X + math.random(-half, half),
-		0, -- biome ground top
-		biome.Center.Z + math.random(-half, half))
+		biome.Center.X + (math.random() * 2 - 1) * half,
+		biome.Center.Y, -- biome ground top
+		biome.Center.Z + (math.random() * 2 - 1) * half)
 	model:PivotTo(CFrame.new(pos) * CFrame.Angles(0, math.rad(math.random(0, 360)), 0))
 	model.Parent = getFolder("Slimes")
 
@@ -438,7 +559,7 @@ local function spawnWildSlime(biome)
 	prompt.ActionText = "Catch"
 	prompt.ObjectText = slimeType.Name
 	prompt.HoldDuration = 0.25
-	prompt.MaxActivationDistance = 11
+	prompt.MaxActivationDistance = 10
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = model.PrimaryPart
 	prompt.Triggered:Connect(function(player)
@@ -457,8 +578,7 @@ local function spawnWildSlime(biome)
 		Vector3.new(Config.BiomeSize, 0, Config.BiomeSize), nil)
 end
 
-function SlimeManager.Init(refs, manager)
-	mapRefs = refs
+function SlimeManager.Init(mapRefs, manager)
 	playerManager = manager
 	getFolder("Slimes")
 	getFolder("GoopOrbs")

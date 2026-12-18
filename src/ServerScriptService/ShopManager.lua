@@ -1,6 +1,7 @@
 -- ShopManager.lua
 -- Wires the shop prompt to the client GUI and handles shop actions:
--- sell carried slimes, buy slimes, buy capacity upgrades.
+-- sell carried slimes, buy slimes (placed into the player's dungeon garden
+-- tower), and buy the vacuum capacity upgrade.
 
 local Players = game:GetService("Players")
 local Debris = game:GetService("Debris")
@@ -52,10 +53,10 @@ local function handleBuy(player, typeId)
 		notify(player, "Not enough goop! Need " .. slimeType.BuyPrice .. ".", "bad")
 		return
 	end
-	if not playerManager.AddSlimeToPen(player, typeId) then
+	if not playerManager.AddSlimeToTower(player, typeId) then
 		-- No room anywhere: refund so the player never loses goop.
 		playerManager.AddGoop(player, slimeType.BuyPrice)
-		notify(player, "No room in pen or vacuum!", "bad")
+		notify(player, "No room in your tower or vacuum!", "bad")
 		return
 	end
 	playSoundAtPlayer(player, Config.Audio.Sfx.Sell)
@@ -77,7 +78,7 @@ local function onShopAction(player, action, arg)
 	elseif action == "Buy" then
 		handleBuy(player, arg)
 	elseif action == "BuyUpgrade" then
-		if arg == "Carry" or arg == "Pen" then
+		if arg == "Carry" then
 			playerManager.ApplyUpgrade(player, arg)
 		end
 	end

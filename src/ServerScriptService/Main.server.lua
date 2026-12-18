@@ -23,6 +23,8 @@ makeRemote("BattleAction") -- client -> server: ("Attack") / ("Skill") / ("Heal"
 makeRemote("BattleUpdate") -- server -> client: battle state table, or nil when battle ends
 makeRemote("Notify")       -- server -> client: (message, kind) kind = "info" | "good" | "bad"
 makeRemote("OpenShop")     -- server -> client: open the shop GUI
+makeRemote("TowerAction")  -- client -> server: ("Unlock", floor) / ("UpgradeCapacity", floor) / ("Teleport", floor) / ("RequestState")
+makeRemote("TowerUpdate")  -- server -> client: tower floors state table
 
 -- Managers --------------------------------------------------------------
 local MapBuilder = require(ServerScriptService:WaitForChild("MapBuilder"))

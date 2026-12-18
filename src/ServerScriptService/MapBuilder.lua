@@ -1,6 +1,7 @@
 -- MapBuilder.lua
--- Builds the whole Slime Ranch map: hub, shop, PvP arena, player plots,
--- and the five slime biomes. Returns references other systems need.
+-- Builds the whole Slime Ranch map: hub, shop, PvP arena, six player
+-- dungeon-garden towers (11 floors each), and the six wild slime biomes.
+-- Returns references other systems need.
 
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Config"))
 
@@ -14,10 +15,13 @@ local WOOD = Color3.fromRGB(140, 100, 64)
 local WOOD_DARK = Color3.fromRGB(105, 72, 44)
 local LEAF = Color3.fromRGB(64, 150, 70)
 local ROCK = Color3.fromRGB(130, 130, 138)
+local STONE = Color3.fromRGB(168, 162, 158)
+local STONE_DARK = Color3.fromRGB(120, 114, 112)
 local RED = Color3.fromRGB(215, 60, 55)
 local BLUE = Color3.fromRGB(60, 110, 220)
 local WHITE = Color3.fromRGB(245, 245, 245)
 local BLACK = Color3.fromRGB(35, 35, 40)
+local FLAME = Color3.fromRGB(255, 170, 50)
 
 -- Generic anchored part. opts: { Name, Transparency, CanCollide, Shape, Material }
 local function makePart(parent, size, cframe, color, material, opts)
@@ -175,7 +179,6 @@ local function buildShop(mapFolder)
 	end
 
 	-- Striped gable roof: two slanted slabs of alternating red/white stripes.
-	-- Ridge runs along X at y = groundY + 11.5.
 	for side = -1, 1, 2 do
 		for i = 0, 6 do
 			local x = base.X - 7.2 + i * 2.4
@@ -209,7 +212,6 @@ local function buildShop(mapFolder)
 		CFrame.new(kx, groundY + 3.3, kz), shirt, Enum.Material.SmoothPlastic)
 	makePart(keeper, Vector3.new(1.7, 1.7, 1.7),
 		CFrame.new(kx, groundY + 5.5, kz), skin, Enum.Material.SmoothPlastic)
-	-- Eyes + smile on +Z face
 	for _, dx in ipairs({ -0.4, 0.4 }) do
 		makePart(keeper, Vector3.new(0.28, 0.4, 0.1),
 			CFrame.new(kx + dx, groundY + 5.7, kz + 0.88), BLACK,
@@ -218,7 +220,6 @@ local function buildShop(mapFolder)
 	makePart(keeper, Vector3.new(0.7, 0.16, 0.1),
 		CFrame.new(kx, groundY + 5.1, kz + 0.88), BLACK,
 		Enum.Material.SmoothPlastic, { CanCollide = false })
-	-- Straw hat: brim + top
 	makePart(keeper, Vector3.new(2.8, 0.25, 2.8),
 		CFrame.new(kx, groundY + 6.45, kz), Color3.fromRGB(235, 205, 120),
 		Enum.Material.SmoothPlastic)
@@ -227,7 +228,7 @@ local function buildShop(mapFolder)
 		Enum.Material.SmoothPlastic)
 
 	-- Display slimes in jars on the counter
-	local jarColors = { Config.SlimeTypes.Meadow.Color, Config.SlimeTypes.Frost.Color,
+	local jarColors = { Config.SlimeTypes.Forest.Color, Config.SlimeTypes.Aqua.Color,
 		Config.SlimeTypes.Crystal.Color }
 	for i, color in ipairs(jarColors) do
 		local jx = base.X - 3.6 + (i - 1) * 3.6
@@ -255,11 +256,9 @@ local function buildArena(mapFolder)
 	local sizeX, sizeZ = Config.ArenaSize.X, Config.ArenaSize.Z
 	local topY = 2
 
-	-- Raised platform, top at y = 2
 	makePart(arena, Vector3.new(sizeX, 2, sizeZ),
 		CFrame.new(center.X, topY - 1, center.Z),
 		Color3.fromRGB(150, 145, 175), Enum.Material.Slate, { Name = "ArenaPlatform" })
-	-- Border trim around the top edge
 	local trim = Color3.fromRGB(90, 70, 140)
 	makePart(arena, Vector3.new(sizeX + 1, 0.6, 1),
 		CFrame.new(center.X, topY + 0.3, center.Z - sizeZ / 2), trim, Enum.Material.SmoothPlastic)
@@ -269,11 +268,9 @@ local function buildArena(mapFolder)
 		makePart(arena, Vector3.new(1, 0.6, sizeZ + 1),
 			CFrame.new(center.X + dx, topY + 0.3, center.Z), trim, Enum.Material.SmoothPlastic)
 	end
-	-- Center emblem disc
 	makeDisc(arena, 12, 0.25, CFrame.new(center.X, topY + 0.12, center.Z),
 		Color3.fromRGB(240, 210, 110), Enum.Material.SmoothPlastic, { CanCollide = false })
 
-	-- Ramp on the hub side (+Z edge): wedge sloping down toward hub
 	local ramp = Instance.new("WedgePart")
 	ramp.Size = Vector3.new(14, topY, 9)
 	ramp.CFrame = CFrame.new(center.X, topY / 2, center.Z + sizeZ / 2 + 4.5)
@@ -284,7 +281,6 @@ local function buildArena(mapFolder)
 	makePath(arena, Vector3.new(0, 0, -Config.HubRadius + 2),
 		Vector3.new(0, 0, center.Z + sizeZ / 2 + 9), 10)
 
-	-- Battle pads (red left, blue right), 18 studs apart
 	local pads = {}
 	local padDefs = {
 		{ Offset = -9, Color = RED, Name = "RedPad" },
@@ -298,7 +294,6 @@ local function buildArena(mapFolder)
 		pads[i] = { Part = pad, Prompt = prompt }
 	end
 
-	-- Banners on posts at the back corners
 	for i, dx in ipairs({ -sizeX / 2 + 3, sizeX / 2 - 3 }) do
 		local px, pz = center.X + dx, center.Z - sizeZ / 2 + 2
 		makePart(arena, Vector3.new(0.6, 13, 0.6),
@@ -307,7 +302,6 @@ local function buildArena(mapFolder)
 			CFrame.new(px, topY + 9.5, pz), padDefs[i].Color, Enum.Material.Fabric)
 	end
 
-	-- Sign facing the hub (+Z face)
 	for _, dx in ipairs({ -8, 8 }) do
 		makePart(arena, Vector3.new(0.6, 6, 0.6),
 			CFrame.new(center.X + dx, topY + 3, center.Z + sizeZ / 2 - 1.5),
@@ -317,7 +311,6 @@ local function buildArena(mapFolder)
 		Vector3.new(20, 2.6, 0.4), Color3.fromRGB(60, 50, 95),
 		"PVP ARENA - Final Fantasy Style", Color3.fromRGB(255, 225, 130), Enum.NormalId.Back)
 
-	-- Spawn CFrames on the pads, facing each other
 	local leftPos = Vector3.new(center.X - 9, topY + 3.5, center.Z)
 	local rightPos = Vector3.new(center.X + 9, topY + 3.5, center.Z)
 	local spawns = {
@@ -329,121 +322,410 @@ local function buildArena(mapFolder)
 end
 
 ----------------------------------------------------------------------
--- Player plots
+-- Dungeon garden towers
+-- Local space per tower: -Z faces the hub (entrance), +Z is the back.
+-- Floor i surface top Y = (i - 1) * FloorHeight + 1.
 ----------------------------------------------------------------------
 
-local PLOT_GROUND_TOP = 0.5
+local TOWER_COLORS = {
+	Color3.fromRGB(94, 204, 92), Color3.fromRGB(80, 180, 245),
+	Color3.fromRGB(240, 180, 80), Color3.fromRGB(150, 220, 245),
+	Color3.fromRGB(245, 110, 60), Color3.fromRGB(196, 140, 240),
+}
 
-local function buildPlot(mapFolder, index)
-	local angle = math.rad(22.5 + (index - 1) * 45)
-	local pos = Vector3.new(math.cos(angle) * Config.PlotRingRadius, 0,
-		math.sin(angle) * Config.PlotRingRadius)
-	-- Plot local -Z faces the hub (front), +Z is the back where the pen sits.
-	local plotCF = CFrame.lookAt(pos, Vector3.new(0, 0, 0))
-	local size = Config.PlotSize
-	local penSize = Config.PenSize
-	local penCenterLocal = Vector3.new(0, PLOT_GROUND_TOP, size / 2 - penSize.Z / 2 - 2)
+local function floorTheme(kind)
+	if kind == "Free" then
+		return {
+			Wall = STONE, Trim = WOOD, Gate = Color3.fromRGB(140, 175, 140),
+			Surface = GRASS, SurfaceMaterial = Enum.Material.Grass,
+		}
+	end
+	local slime = Config.SlimeTypes[kind]
+	local theme = {
+		Wall = STONE:Lerp(slime.Color, 0.16),
+		Trim = slime.AccentColor,
+		Gate = slime.Color,
+	}
+	if kind == "Forest" then
+		theme.Surface = Color3.fromRGB(80, 160, 76)
+		theme.SurfaceMaterial = Enum.Material.Grass
+	elseif kind == "Aqua" then
+		theme.Surface = Color3.fromRGB(225, 205, 160)
+		theme.SurfaceMaterial = Enum.Material.Sand
+	elseif kind == "Desert" then
+		theme.Surface = Color3.fromRGB(228, 196, 138)
+		theme.SurfaceMaterial = Enum.Material.Sand
+	elseif kind == "Frost" then
+		theme.Surface = Color3.fromRGB(230, 243, 252)
+		theme.SurfaceMaterial = Enum.Material.Snow
+	elseif kind == "Magma" then
+		theme.Surface = Color3.fromRGB(72, 60, 60)
+		theme.SurfaceMaterial = Enum.Material.Basalt
+	elseif kind == "Crystal" then
+		theme.Surface = Color3.fromRGB(105, 90, 140)
+		theme.SurfaceMaterial = Enum.Material.Slate
+	end
+	return theme
+end
+
+local function buildTower(mapFolder, index)
+	local T = Config.Tower
+	local F = T.Footprint
+	local half = F / 2
+	local H = T.FloorHeight
+	local wallH = H - 2 -- wall height between slab top and next slab bottom
+	local towerColor = TOWER_COLORS[((index - 1) % #TOWER_COLORS) + 1]
+
+	local angle = math.rad((index - 1) * 60)
+	local pos = Vector3.new(math.cos(angle) * T.RingRadius, 0, math.sin(angle) * T.RingRadius)
+	local towerCF = CFrame.lookAt(pos, Vector3.new(0, 0, 0))
 
 	local model = Instance.new("Model")
-	model.Name = "Plot" .. index
+	model.Name = "Tower" .. index
 	model.Parent = mapFolder
 
-	local function localPart(partSize, localOffset, color, material, opts)
-		return makePart(model, partSize, plotCF * CFrame.new(localOffset), color, material, opts)
+	-- Local-space part helpers (offset is in tower local coordinates).
+	local function LP(size, offset, color, material, opts)
+		return makePart(model, size, towerCF * CFrame.new(offset), color, material, opts)
+	end
+	local function LPcf(size, localCF, color, material, opts)
+		return makePart(model, size, towerCF * localCF, color, material, opts)
+	end
+	local function worldPoint(offset)
+		return (towerCF * CFrame.new(offset)).Position
 	end
 
-	-- Ground plate, top at PLOT_GROUND_TOP
-	local ground = localPart(Vector3.new(size, 1, size),
-		Vector3.new(0, PLOT_GROUND_TOP - 0.5, 0),
-		Color3.fromRGB(125, 190, 105), Enum.Material.Grass, { Name = "PlotGround" })
-	model.PrimaryPart = ground
-	-- Dirt pen floor
-	localPart(Vector3.new(penSize.X, 0.3, penSize.Z),
-		Vector3.new(penCenterLocal.X, PLOT_GROUND_TOP + 0.05, penCenterLocal.Z),
-		Color3.fromRGB(185, 150, 105), Enum.Material.Ground, { CanCollide = false })
-
-	-- Fence around the pen, gate gap (6 wide) at front center.
-	local fenceColor = WOOD
-	local halfX, halfZ = penSize.X / 2, penSize.Z / 2
-	local cz = penCenterLocal.Z
-	local function fencePost(lx, lz, height)
-		return localPart(Vector3.new(0.5, height or 3.2, 0.5),
-			Vector3.new(lx, PLOT_GROUND_TOP + (height or 3.2) / 2, lz),
-			fenceColor, Enum.Material.Wood)
-	end
-	local function fenceRail(fromX, fromZ, toX, toZ)
-		local length = math.sqrt((toX - fromX) ^ 2 + (toZ - fromZ) ^ 2)
-		local midX, midZ = (fromX + toX) / 2, (fromZ + toZ) / 2
-		local yaw = math.atan2(-(toZ - fromZ), toX - fromX)
-		for _, railY in ipairs({ 1.5, 2.6 }) do
-			makePart(model, Vector3.new(length, 0.35, 0.25),
-				plotCF * CFrame.new(midX, PLOT_GROUND_TOP + railY, midZ)
-					* CFrame.Angles(0, yaw, 0),
-				fenceColor, Enum.Material.Wood)
-		end
-	end
-	-- Back and side fences (full), front fence split for the gate.
-	fenceRail(-halfX, cz + halfZ, halfX, cz + halfZ)
-	fenceRail(-halfX, cz - halfZ, -halfX, cz + halfZ)
-	fenceRail(halfX, cz - halfZ, halfX, cz + halfZ)
-	fenceRail(-halfX, cz - halfZ, -3, cz - halfZ)
-	fenceRail(3, cz - halfZ, halfX, cz - halfZ)
-	for x = -halfX, halfX, 4 do
-		fencePost(x, cz + halfZ)
-		if math.abs(x) >= 4 then
-			fencePost(x, cz - halfZ)
-		end
-	end
-	for z = cz - halfZ, cz + halfZ, 4 do
-		fencePost(-halfX, z)
-		fencePost(halfX, z)
-	end
-	-- Gate posts (taller); deposit prompt on the right one.
-	fencePost(-3, cz - halfZ, 4.2)
-	local gatePost = fencePost(3, cz - halfZ, 4.2)
-	local depositPrompt = makePrompt(gatePost, "Deposit Slimes", "Slime Pen", 12)
-
-	-- Sign board at the front, facing the hub (local -Z)
-	for _, dx in ipairs({ -4.5, 4.5 }) do
-		localPart(Vector3.new(0.5, 5, 0.5),
-			Vector3.new(dx, PLOT_GROUND_TOP + 2.5, -size / 2 + 2.5),
-			WOOD_DARK, Enum.Material.Wood)
-	end
-	local _, signLabel = makeSign(model,
-		plotCF * CFrame.new(0, PLOT_GROUND_TOP + 5.6, -size / 2 + 2.5),
-		Vector3.new(11, 2.4, 0.4), WOOD_DARK, "Empty Plot", CREAM, Enum.NormalId.Front)
-
-	-- Trees and rocks outside the pen (front corners)
-	local function worldPoint(localOffset)
-		return (plotCF * CFrame.new(localOffset)).Position
-	end
-	makeTree(model, worldPoint(Vector3.new(-size / 2 + 4, PLOT_GROUND_TOP, -size / 2 + 6)), 1.0, LEAF)
-	makeTree(model, worldPoint(Vector3.new(size / 2 - 4, PLOT_GROUND_TOP, -size / 2 + 6)), 0.85, LEAF)
-	makeRock(model, worldPoint(Vector3.new(size / 2 - 5, PLOT_GROUND_TOP, -4)), 0.9)
-
-	-- Path strip from plot front toward the hub
+	-- Foundation platform + entrance steps + path to hub
+	LP(Vector3.new(F + 10, 2, F + 10), Vector3.new(0, -1, 0),
+		STONE_DARK, Enum.Material.Slate, { Name = "Foundation" })
+	LP(Vector3.new(F + 12, 0.6, F + 12), Vector3.new(0, -0.3, 0),
+		STONE, Enum.Material.Slate)
+	LP(Vector3.new(11, 0.5, 3), Vector3.new(0, 0.25, -half - 2.5),
+		STONE, Enum.Material.Slate, { Name = "EntranceStep" })
 	local dirToHub = Vector3.new(-pos.X, 0, -pos.Z).Unit
-	local pathFrom = pos + dirToHub * (size / 2 - 2)
-	local pathTo = dirToHub * (Config.HubRadius - 2)
-	makePath(model, pathFrom, pathTo, 6)
+	makePath(model, worldPoint(Vector3.new(0, 0, -half - 5)),
+		dirToHub * (Config.HubRadius - 2), 7)
 
-	local penCenter = worldPoint(penCenterLocal)
-	local spawnCF = plotCF * CFrame.new(0, PLOT_GROUND_TOP + 3, -size / 2 + 8)
-		* CFrame.Angles(0, math.rad(180), 0) -- face the pen
+	-- Banner poles flanking the entrance
+	for _, dx in ipairs({ -7.5, 7.5 }) do
+		LP(Vector3.new(0.6, 11, 0.6), Vector3.new(dx, 5.5, -half - 4), WOOD_DARK, Enum.Material.Wood)
+		LP(Vector3.new(2.8, 5.5, 0.3), Vector3.new(dx, 7.6, -half - 4), towerColor, Enum.Material.Fabric)
+		LP(Vector3.new(0.9, 0.9, 0.9), Vector3.new(dx, 11.3, -half - 4), FLAME,
+			Enum.Material.Neon, { CanCollide = false })
+	end
+
+	-- Owner sign beside the entrance, facing the hub
+	for _, dx in ipairs({ 6.5, 13.5 }) do
+		LP(Vector3.new(0.5, 5, 0.5), Vector3.new(dx, 2.5, -half - 5.5), WOOD_DARK, Enum.Material.Wood)
+	end
+	local _, ownerSignLabel = makeSign(model,
+		towerCF * CFrame.new(10, 5.4, -half - 5.5),
+		Vector3.new(10.5, 2.4, 0.4), WOOD_DARK, "Empty Tower", CREAM, Enum.NormalId.Front)
+
+	-- Window wall run: bottom strip, sill trim, pillars with window gaps, top strip.
+	-- (cx, cz) is wall center in local XZ, yaw rotates the run (0 = along X, 90 = along Z).
+	local function wallRun(cx, cz, length, yaw, floorY, theme)
+		local rot = CFrame.Angles(0, math.rad(yaw), 0)
+		local function seg(size, y)
+			LPcf(size, CFrame.new(cx, y, cz) * rot, theme.Wall, Enum.Material.Slate)
+		end
+		seg(Vector3.new(length, 3, 2), floorY + 1.5)
+		LPcf(Vector3.new(length, 0.5, 2.5), CFrame.new(cx, floorY + 3.25, cz) * rot,
+			theme.Trim, Enum.Material.SmoothPlastic)
+		seg(Vector3.new(length, 2.5, 2), floorY + wallH - 1.25)
+		local pillars = math.max(1, math.floor(length / 8.5))
+		for i = 1, pillars do
+			local t = -length / 2 + (length / (pillars + 1)) * i
+			local off = Vector3.new(t, 0, 0)
+			if yaw ~= 0 then
+				off = Vector3.new(0, 0, t)
+			end
+			LP(Vector3.new(2.2, wallH - 5.5, 2.2),
+				Vector3.new(cx + off.X, floorY + 3 + (wallH - 5.5) / 2, cz + off.Z),
+				theme.Wall, Enum.Material.Slate)
+		end
+	end
+
+	-- Torch: bracket + neon flame cube.
+	local function torch(offset)
+		LP(Vector3.new(0.45, 1.4, 0.45), offset, WOOD_DARK, Enum.Material.Wood,
+			{ CanCollide = false })
+		LP(Vector3.new(0.8, 0.95, 0.8), offset + Vector3.new(0, 1.1, 0), FLAME,
+			Enum.Material.Neon, { CanCollide = false })
+	end
+
+	-- Small themed decor helpers (local coords, baseY = floor surface).
+	local function pottedPlant(x, z, floorY, leafColor)
+		LP(Vector3.new(1.5, 1.2, 1.5), Vector3.new(x, floorY + 0.6, z),
+			Color3.fromRGB(180, 100, 70), Enum.Material.SmoothPlastic)
+		LP(Vector3.new(1.9, 1.5, 1.9), Vector3.new(x, floorY + 1.9, z),
+			leafColor or LEAF, Enum.Material.Grass, { CanCollide = false })
+		LP(Vector3.new(1.2, 1.1, 1.2), Vector3.new(x, floorY + 3, z),
+			leafColor or LEAF, Enum.Material.Grass, { CanCollide = false })
+	end
+	local function miniTree(x, z, floorY, leafColor)
+		LP(Vector3.new(1, 3, 1), Vector3.new(x, floorY + 1.5, z), WOOD_DARK, Enum.Material.Wood)
+		LP(Vector3.new(3.4, 2.2, 3.4), Vector3.new(x, floorY + 4, z),
+			leafColor or LEAF, Enum.Material.Grass)
+		LP(Vector3.new(2.3, 1.8, 2.3), Vector3.new(x, floorY + 5.8, z),
+			leafColor or LEAF, Enum.Material.Grass)
+	end
+	local function crystalCluster(x, z, floorY, color)
+		for j = 1, 3 do
+			local h = 2.2 + j * 0.9
+			LPcf(Vector3.new(0.9, h, 0.9),
+				CFrame.new(x + (j - 2) * 0.9, floorY + h / 2 - 0.3, z + ((j % 2) * 0.8 - 0.4))
+					* CFrame.Angles(math.rad((j - 2) * 12), 0, math.rad((2 - j) * 10)),
+				color, Enum.Material.Neon, { Transparency = 0.25, CanCollide = false })
+		end
+	end
+	local function mushroom(x, z, floorY, capColor)
+		LP(Vector3.new(0.6, 1.3, 0.6), Vector3.new(x, floorY + 0.65, z), CREAM,
+			Enum.Material.SmoothPlastic, { CanCollide = false })
+		LP(Vector3.new(1.7, 0.7, 1.7), Vector3.new(x, floorY + 1.6, z), capColor,
+			Enum.Material.Neon, { CanCollide = false })
+	end
+
+	-- Garden surface + themed edge decor for one floor.
+	local function buildFloorGarden(kind, floorY, theme)
+		-- Surface plate, top exactly at floorY
+		LP(Vector3.new(F - 4, 0.3, F - 4), Vector3.new(0, floorY - 0.15, 0),
+			theme.Surface, theme.SurfaceMaterial, { Name = "GardenSurface" })
+
+		if kind == "Free" then
+			-- Dirt path cross
+			LP(Vector3.new(5, 0.12, F - 6), Vector3.new(0, floorY + 0.06, 0),
+				DIRT, Enum.Material.Ground, { CanCollide = false })
+			LP(Vector3.new(F - 6, 0.12, 5), Vector3.new(0, floorY + 0.06, 0),
+				DIRT, Enum.Material.Ground, { CanCollide = false })
+			miniTree(-13.5, 13.5, floorY, LEAF)
+			miniTree(13.5, 13.5, floorY, LEAF)
+			pottedPlant(-14, -14, floorY)
+			pottedPlant(14, -14, floorY)
+			for i = 1, 8 do -- flowers near edges
+				local fx = math.random(-15, 15)
+				local fz = (i % 2 == 0) and math.random(10, 15) or math.random(-15, -10)
+				LP(Vector3.new(0.7, 0.5, 0.7), Vector3.new(fx, floorY + 0.55, fz),
+					Color3.fromRGB(240, 120, 160), Enum.Material.SmoothPlastic,
+					{ CanCollide = false })
+				LP(Vector3.new(0.22, 0.7, 0.22), Vector3.new(fx, floorY + 0.35, fz),
+					LEAF, Enum.Material.SmoothPlastic, { CanCollide = false })
+			end
+		elseif kind == "Forest" then
+			miniTree(-13.5, 13.5, floorY, Color3.fromRGB(46, 110, 52))
+			miniTree(13.5, 13.5, floorY, Color3.fromRGB(64, 150, 70))
+			miniTree(-14, -6, floorY, Color3.fromRGB(80, 170, 80))
+			pottedPlant(14, -14, floorY)
+			mushroom(14, 6, floorY, Color3.fromRGB(220, 80, 80))
+			mushroom(-14, 6, floorY, Color3.fromRGB(240, 160, 80))
+		elseif kind == "Aqua" then
+			-- Shallow pond in the middle, sand rim from surface plate
+			LP(Vector3.new(24, 0.5, 24), Vector3.new(0, floorY + 0.05, 1),
+				Color3.fromRGB(70, 175, 235), Enum.Material.Glass,
+				{ Transparency = 0.4, CanCollide = false, Name = "Pond" })
+			for i = 1, 6 do -- lily pads
+				LP(Vector3.new(1.8, 0.18, 1.8),
+					Vector3.new(math.random(-9, 9), floorY + 0.38, 1 + math.random(-9, 9)),
+					Color3.fromRGB(70, 175, 95), Enum.Material.SmoothPlastic,
+					{ CanCollide = false })
+			end
+			for _, rx in ipairs({ -14.5, 14.5 }) do -- reeds at back corners
+				for j = 1, 4 do
+					local h = 3 + math.random(0, 15) / 10
+					LP(Vector3.new(0.3, h, 0.3),
+						Vector3.new(rx + math.random(-10, 10) / 10, floorY + h / 2, 14.5),
+						Color3.fromRGB(70, 170, 110), Enum.Material.SmoothPlastic,
+						{ CanCollide = false })
+					LP(Vector3.new(0.45, 0.9, 0.45),
+						Vector3.new(rx, floorY + h + 0.3, 14.5),
+						Color3.fromRGB(120, 85, 50), Enum.Material.SmoothPlastic,
+						{ CanCollide = false })
+				end
+			end
+			LP(Vector3.new(2.2, 1.6, 2.2), Vector3.new(-14, floorY + 0.8, -14),
+				Color3.fromRGB(255, 150, 170), Enum.Material.SmoothPlastic) -- coral
+			LP(Vector3.new(1.6, 2.4, 1.6), Vector3.new(14, floorY + 1.2, -14),
+				Color3.fromRGB(255, 170, 110), Enum.Material.SmoothPlastic)
+		elseif kind == "Desert" then
+			for _, spot in ipairs({ { -14, 13 }, { 14, 13 }, { -14, -13 } }) do
+				local cx, cz = spot[1], spot[2]
+				LP(Vector3.new(1.5, 4.6, 1.5), Vector3.new(cx, floorY + 2.3, cz),
+					Color3.fromRGB(70, 160, 90), Enum.Material.SmoothPlastic)
+				LP(Vector3.new(1.4, 0.9, 0.9), Vector3.new(cx + 1.1, floorY + 2.9, cz),
+					Color3.fromRGB(70, 160, 90), Enum.Material.SmoothPlastic)
+				LP(Vector3.new(0.9, 1.8, 0.9), Vector3.new(cx + 1.7, floorY + 3.8, cz),
+					Color3.fromRGB(70, 160, 90), Enum.Material.SmoothPlastic)
+			end
+			pottedPlant(14, -14, floorY, Color3.fromRGB(120, 190, 110))
+			LP(Vector3.new(2.6, 1.6, 2.2), Vector3.new(0, floorY + 0.8, 14.5),
+				Color3.fromRGB(190, 120, 70), Enum.Material.Slate)
+		elseif kind == "Frost" then
+			for _, spot in ipairs({ { -14, 13 }, { 14, 13 } }) do
+				local cx, cz = spot[1], spot[2]
+				LP(Vector3.new(1, 2.4, 1), Vector3.new(cx, floorY + 1.2, cz),
+					WOOD_DARK, Enum.Material.Wood)
+				LP(Vector3.new(3.6, 1.8, 3.6), Vector3.new(cx, floorY + 3.2, cz),
+					Color3.fromRGB(45, 110, 80), Enum.Material.Grass)
+				LP(Vector3.new(2.5, 1.6, 2.5), Vector3.new(cx, floorY + 4.8, cz),
+					Color3.fromRGB(45, 110, 80), Enum.Material.Grass)
+				LP(Vector3.new(1.6, 0.5, 1.6), Vector3.new(cx, floorY + 5.8, cz),
+					WHITE, Enum.Material.Snow, { CanCollide = false })
+			end
+			crystalCluster(-14, -13, floorY, Color3.fromRGB(160, 220, 250))
+			crystalCluster(14, -13, floorY, Color3.fromRGB(190, 235, 255))
+		elseif kind == "Magma" then
+			-- Neon lava crack strips
+			for i = 1, 5 do
+				LPcf(Vector3.new(math.random(7, 13), 0.14, 0.9),
+					CFrame.new(math.random(-10, 10), floorY + 0.07, math.random(-11, 12))
+						* CFrame.Angles(0, math.rad(math.random(0, 180)), 0),
+					Color3.fromRGB(240, 100, 40), Enum.Material.Neon, { CanCollide = false })
+			end
+			crystalCluster(-14, 13, floorY, Color3.fromRGB(255, 170, 40))
+			crystalCluster(14, 13, floorY, Color3.fromRGB(240, 110, 50))
+			LP(Vector3.new(2.8, 2.2, 2.8), Vector3.new(-14, floorY + 1.1, -13),
+				Color3.fromRGB(45, 40, 42), Enum.Material.Basalt)
+			LP(Vector3.new(2.2, 1.6, 2.2), Vector3.new(14, floorY + 0.8, -13),
+				Color3.fromRGB(45, 40, 42), Enum.Material.Basalt)
+		elseif kind == "Crystal" then
+			crystalCluster(-14, 13, floorY, Color3.fromRGB(190, 130, 245))
+			crystalCluster(14, 13, floorY, Color3.fromRGB(140, 220, 255))
+			crystalCluster(-14, -13, floorY, Color3.fromRGB(150, 120, 250))
+			mushroom(14, -13, floorY, Color3.fromRGB(190, 130, 245))
+			mushroom(13, 4, floorY, Color3.fromRGB(140, 220, 255))
+		end
+
+		-- Vines hanging on the back wall (all floors, dungeon-garden feel)
+		for i = 1, 6 do
+			local vx = -14 + i * 4.6 + math.random(-10, 10) / 10
+			local vlen = math.random(25, 50) / 10
+			LP(Vector3.new(0.55, vlen, 0.55),
+				Vector3.new(vx, floorY + wallH - vlen / 2, half - 2.3),
+				Color3.fromRGB(60, 140, 70), Enum.Material.Grass, { CanCollide = false })
+			LP(Vector3.new(0.9, 0.7, 0.9),
+				Vector3.new(vx, floorY + wallH - vlen - 0.2, half - 2.3),
+				LEAF, Enum.Material.Grass, { CanCollide = false })
+		end
+	end
+
+	local floors = {}
+	for i = 1, Config.TotalFloors do
+		local kind = Config.FloorKind(i)
+		local name = Config.FloorName(i)
+		local theme = floorTheme(kind)
+		local floorY = (i - 1) * H + 1
+
+		-- Floor slab (top at floorY) with trim edge
+		LP(Vector3.new(F, 2, F), Vector3.new(0, floorY - 1, 0),
+			STONE_DARK, Enum.Material.Slate, { Name = "Floor" .. i .. "Slab" })
+		LP(Vector3.new(F + 1.2, 0.7, F + 1.2), Vector3.new(0, floorY - 1.65, 0),
+			theme.Trim, Enum.Material.SmoothPlastic)
+
+		buildFloorGarden(kind, floorY, theme)
+
+		-- Corner pillars: base, shaft, capital
+		for _, sx in ipairs({ -1, 1 }) do
+			for _, sz in ipairs({ -1, 1 }) do
+				local px, pz = sx * (half - 1.5), sz * (half - 1.5)
+				LP(Vector3.new(3.8, 1.5, 3.8), Vector3.new(px, floorY + 0.75, pz),
+					STONE_DARK, Enum.Material.Slate)
+				LP(Vector3.new(3, wallH - 2.7, 3),
+					Vector3.new(px, floorY + 1.5 + (wallH - 2.7) / 2, pz),
+					theme.Wall, Enum.Material.Slate)
+				LP(Vector3.new(3.8, 1.2, 3.8), Vector3.new(px, floorY + wallH - 0.6, pz),
+					theme.Trim, Enum.Material.SmoothPlastic)
+			end
+		end
+
+		-- Walls: back + sides full window runs, front split around the arch
+		wallRun(0, half - 1, F - 5, 0, floorY, theme)
+		wallRun(-(half - 1), 0, F - 5, 90, floorY, theme)
+		wallRun(half - 1, 0, F - 5, 90, floorY, theme)
+		local frontRunLen = (F - 5) / 2 - 4
+		local frontRunCenter = 4 + frontRunLen / 2
+		wallRun(-frontRunCenter, -(half - 1), frontRunLen, 0, floorY, theme)
+		wallRun(frontRunCenter, -(half - 1), frontRunLen, 0, floorY, theme)
+
+		-- Arch: pillars, lintel, fill above, floor-name plaque
+		for _, dx in ipairs({ -4.75, 4.75 }) do
+			LP(Vector3.new(1.5, 8, 2.6), Vector3.new(dx, floorY + 4, -(half - 1)),
+				theme.Trim, Enum.Material.SmoothPlastic)
+		end
+		LP(Vector3.new(11, 1.5, 2.8), Vector3.new(0, floorY + 8.75, -(half - 1)),
+			theme.Trim, Enum.Material.SmoothPlastic)
+		LP(Vector3.new(8, wallH - 9.5, 2), Vector3.new(0, floorY + 9.5 + (wallH - 9.5) / 2, -(half - 1)),
+			theme.Wall, Enum.Material.Slate)
+		makeSign(model, towerCF * CFrame.new(0, floorY + 8.75, -(half + 0.55)),
+			Vector3.new(10.6, 1.45, 0.3), WOOD_DARK, name,
+			Color3.fromRGB(255, 225, 130), Enum.NormalId.Front)
+
+		-- Gate barrier filling the arch (PlayerManager hides it on unlock)
+		local gate = LP(Vector3.new(8, 8, 0.6), Vector3.new(0, floorY + 4, -(half - 1)),
+			theme.Gate, Enum.Material.Neon,
+			{ Name = "Gate" .. i, Transparency = 0.45, CanCollide = true })
+
+		-- Lock sign beside the arch
+		local _, lockLabel = makeSign(model,
+			towerCF * CFrame.new(10.25, floorY + 5.6, -(half + 0.25)),
+			Vector3.new(8.6, 2.3, 0.35), Color3.fromRGB(60, 50, 55), "LOCKED",
+			Color3.fromRGB(255, 200, 90), Enum.NormalId.Front)
+
+		-- Deposit pedestal just inside the arch
+		local pedestal = LP(Vector3.new(1.7, 1.5, 1.7),
+			Vector3.new(5.5, floorY + 0.75, -half + 4.5), STONE_DARK, Enum.Material.Slate,
+			{ Name = "DepositPedestal" })
+		LP(Vector3.new(1.2, 0.8, 1.2), Vector3.new(5.5, floorY + 1.9, -half + 4.5),
+			theme.Gate, Enum.Material.Neon, { Transparency = 0.15, CanCollide = false })
+		local depositPrompt = makePrompt(pedestal, "Deposit Slimes", name, 12)
+
+		-- Torches: arch pillars + back wall
+		torch(Vector3.new(-4.75, floorY + 6.2, -(half + 0.6)))
+		torch(Vector3.new(4.75, floorY + 6.2, -(half + 0.6)))
+		torch(Vector3.new(-10, floorY + 6.2, half - 2.4))
+		torch(Vector3.new(10, floorY + 6.2, half - 2.4))
+
+		floors[i] = {
+			Index = i,
+			Kind = kind,
+			Name = name,
+			Center = worldPoint(Vector3.new(0, floorY, 0)),
+			Size = Vector3.new(30, 0, 30),
+			DepositPrompt = depositPrompt,
+			Gate = gate,
+			LockLabel = lockLabel,
+			TeleportCFrame = towerCF * CFrame.new(0, floorY + 3, -half + 7)
+				* CFrame.Angles(0, math.rad(180), 0),
+		}
+	end
+
+	-- Roof: stacked shrinking slabs, flag pole, banner flag, glowing orb
+	local roofBaseY = Config.TotalFloors * H -- first roof slab sits flush on wall tops
+	local roofSizes = { F + 3, F - 5, F - 13, F - 21, F - 29 }
+	for i, s in ipairs(roofSizes) do
+		local color = (i % 2 == 1) and Color3.fromRGB(90, 70, 120) or STONE_DARK
+		LP(Vector3.new(s, 2, s), Vector3.new(0, roofBaseY + (i - 1) * 2, 0),
+			color, Enum.Material.Slate)
+	end
+	local roofTopY = roofBaseY + #roofSizes * 2
+	LP(Vector3.new(0.55, 9, 0.55), Vector3.new(0, roofTopY + 4, 0), WOOD_DARK, Enum.Material.Wood)
+	LP(Vector3.new(4.6, 2.6, 0.3), Vector3.new(2.55, roofTopY + 7, 0), towerColor, Enum.Material.Fabric)
+	LP(Vector3.new(1.7, 1.7, 1.7), Vector3.new(0, roofTopY + 9.2, 0), towerColor,
+		Enum.Material.Neon, { CanCollide = false, Name = "RoofOrb" })
+
+	local spawnCF = towerCF * CFrame.new(0, 3, -half - 11)
+		* CFrame.Angles(0, math.rad(180), 0) -- in front of entrance, facing tower
 
 	return {
 		Index = index,
 		Model = model,
-		PenCenter = penCenter,
-		PenSize = penSize,
-		DepositPrompt = depositPrompt,
-		SignLabel = signLabel,
+		OwnerSignLabel = ownerSignLabel,
 		SpawnCFrame = spawnCF,
+		Floors = floors,
 	}
 end
 
 ----------------------------------------------------------------------
--- Biomes
+-- Wild biomes
 ----------------------------------------------------------------------
 
 local function scatterPos(biome, margin)
@@ -459,9 +741,9 @@ end
 
 local decorBuilders = {}
 
-decorBuilders.Meadow = function(parent, biome)
-	for _ = 1, 12 do
-		makeTree(parent, scatterPos(biome, 12), math.random(80, 140) / 100, LEAF)
+decorBuilders.Forest = function(parent, biome)
+	for _ = 1, 14 do
+		makeTree(parent, scatterPos(biome, 12), math.random(80, 140) / 100, biome.DecorColor)
 	end
 	for _ = 1, 22 do
 		local pos = scatterPos(biome, 8)
@@ -474,6 +756,86 @@ decorBuilders.Meadow = function(parent, biome)
 			makePart(parent, Vector3.new(1.1, 0.9, 1.1), CFrame.new(pos + Vector3.new(0, 0.45, 0)),
 				biome.DecorColor, Enum.Material.Grass, { CanCollide = false })
 		end
+	end
+	for _ = 1, 6 do -- mushrooms
+		local pos = scatterPos(biome, 9)
+		makePart(parent, Vector3.new(0.7, 1.4, 0.7), CFrame.new(pos + Vector3.new(0, 0.7, 0)),
+			CREAM, Enum.Material.SmoothPlastic, { CanCollide = false })
+		makePart(parent, Vector3.new(1.9, 0.8, 1.9), CFrame.new(pos + Vector3.new(0, 1.7, 0)),
+			Color3.fromRGB(220, 80, 80), Enum.Material.SmoothPlastic, { CanCollide = false })
+	end
+end
+
+decorBuilders.Aqua = function(parent, biome)
+	-- Big shallow lagoon in the middle (visual; slimes hop around it)
+	makeDisc(parent, 95, 0.5, CFrame.new(biome.Center + Vector3.new(0, 0.1, 0)),
+		Color3.fromRGB(70, 175, 235), Enum.Material.Glass,
+		{ Transparency = 0.4, CanCollide = false, Name = "Lagoon" })
+	makeDisc(parent, 70, 0.55, CFrame.new(biome.Center + Vector3.new(6, 0.12, -4)),
+		Color3.fromRGB(110, 205, 245), Enum.Material.Glass,
+		{ Transparency = 0.45, CanCollide = false })
+	-- Lily pads on the water
+	for _ = 1, 16 do
+		local a = math.rad(math.random(0, 360))
+		local d = math.random(8, 42)
+		local pos = biome.Center + Vector3.new(math.cos(a) * d, 0.45, math.sin(a) * d)
+		makePart(parent, Vector3.new(2.4, 0.25, 2.4), CFrame.new(pos),
+			Color3.fromRGB(70, 175, 95), Enum.Material.SmoothPlastic, { CanCollide = false })
+		if math.random() < 0.4 then
+			makePart(parent, Vector3.new(0.9, 0.6, 0.9), CFrame.new(pos + Vector3.new(0, 0.45, 0)),
+				biome.AccentColor, Enum.Material.SmoothPlastic, { CanCollide = false })
+		end
+	end
+	-- Reeds around the shore
+	for _ = 1, 18 do
+		local a = math.rad(math.random(0, 360))
+		local d = math.random(46, 56)
+		local pos = biome.Center + Vector3.new(math.cos(a) * d, 0, math.sin(a) * d)
+		local h = math.random(35, 55) / 10
+		makePart(parent, Vector3.new(0.35, h, 0.35), CFrame.new(pos + Vector3.new(0, h / 2, 0)),
+			Color3.fromRGB(70, 170, 110), Enum.Material.SmoothPlastic, { CanCollide = false })
+		makePart(parent, Vector3.new(0.55, 1.1, 0.55), CFrame.new(pos + Vector3.new(0, h + 0.4, 0)),
+			Color3.fromRGB(120, 85, 50), Enum.Material.SmoothPlastic, { CanCollide = false })
+	end
+	-- Coral cubes on the sand rim
+	local coralColors = { Color3.fromRGB(255, 150, 170), Color3.fromRGB(255, 170, 110),
+		Color3.fromRGB(200, 140, 240) }
+	for _ = 1, 12 do
+		local pos = scatterPos(biome, 14)
+		local s = math.random(12, 26) / 10
+		makePart(parent, Vector3.new(s, s * 0.9, s),
+			CFrame.new(pos + Vector3.new(0, s * 0.45, 0))
+				* CFrame.Angles(0, math.rad(math.random(0, 360)), 0),
+			coralColors[math.random(1, #coralColors)], Enum.Material.SmoothPlastic)
+		makePart(parent, Vector3.new(s * 0.6, s * 1.1, s * 0.6),
+			CFrame.new(pos + Vector3.new(s * 0.7, s * 0.55, 0.4)),
+			coralColors[math.random(1, #coralColors)], Enum.Material.SmoothPlastic)
+	end
+	-- Floating bubble cubes
+	for _ = 1, 14 do
+		local pos = scatterPos(biome, 16)
+		local s = math.random(6, 14) / 10
+		makePart(parent, Vector3.new(s, s, s),
+			CFrame.new(pos + Vector3.new(0, math.random(30, 80) / 10, 0)),
+			Color3.fromRGB(190, 230, 255), Enum.Material.Glass,
+			{ Transparency = 0.55, CanCollide = false })
+	end
+	-- Palm-ish trees: leaning trunk segments + leaf cubes
+	for _ = 1, 8 do
+		local pos = scatterPos(biome, 16)
+		local lean = math.rad(math.random(-16, 16))
+		local topPos = pos
+		for seg = 1, 4 do
+			topPos = pos + Vector3.new(math.sin(lean) * seg * 2.2, seg * 2.2, 0)
+			makePart(parent, Vector3.new(1.3, 2.6, 1.3),
+				CFrame.new(topPos) * CFrame.Angles(0, 0, lean),
+				Color3.fromRGB(170, 135, 90), Enum.Material.Wood)
+		end
+		local crown = topPos + Vector3.new(0, 2, 0)
+		makePart(parent, Vector3.new(6, 1.2, 6), CFrame.new(crown),
+			Color3.fromRGB(70, 185, 100), Enum.Material.Grass)
+		makePart(parent, Vector3.new(4, 1.1, 4), CFrame.new(crown + Vector3.new(0, 1.1, 0)),
+			Color3.fromRGB(85, 200, 115), Enum.Material.Grass)
 	end
 end
 
@@ -507,7 +869,6 @@ decorBuilders.Desert = function(parent, biome)
 				WHITE, Enum.Material.SmoothPlastic, { CanCollide = false })
 		end
 	end
-	-- Oasis pond
 	local pondPos = scatterPos(biome, 30)
 	makeDisc(parent, 20, 0.3, CFrame.new(pondPos + Vector3.new(0, 0.15, 0)),
 		Color3.fromRGB(70, 170, 230), Enum.Material.Glass,
@@ -545,7 +906,6 @@ decorBuilders.Frost = function(parent, biome)
 		spike.Anchored = true
 		spike.Parent = parent
 	end
-	-- Snowman near (but not on) the center clearing
 	local sm = biome.Center + Vector3.new(20, 0, 8)
 	makePart(parent, Vector3.new(3.4, 3, 3.4), CFrame.new(sm + Vector3.new(0, 1.5, 0)),
 		WHITE, Enum.Material.Snow)
@@ -686,7 +1046,6 @@ local function buildBiome(mapFolder, biome)
 	local pathTo = center + dirToHub * (half - 8)
 	makePath(folder, pathFrom, pathTo, 9)
 
-	-- Biome-specific voxel decorations
 	local builder = decorBuilders[biome.Id]
 	if builder then
 		builder(folder, biome)
@@ -712,25 +1071,28 @@ function MapBuilder.Build()
 	goopFolder.Name = "GoopOrbs"
 	goopFolder.Parent = workspace
 
-	-- Safety baseplate so nobody falls into the void between areas
-	makePart(mapFolder, Vector3.new(1100, 1, 1100), CFrame.new(0, -1, 0),
+	local function subFolder(name)
+		local folder = Instance.new("Folder")
+		folder.Name = name
+		folder.Parent = mapFolder
+		return folder
+	end
+
+	-- Safety baseplate (top at y = -0.5) so nobody falls into the void
+	makePart(mapFolder, Vector3.new(1000, 1, 1000), CFrame.new(0, -1, 0),
 		Color3.fromRGB(110, 165, 100), Enum.Material.Grass, { Name = "Baseplate" })
 
 	buildHub(mapFolder)
 	local shopPrompt = buildShop(mapFolder)
 	local battlePads, arenaCenter, arenaSpawns = buildArena(mapFolder)
 
-	local plotsFolder = Instance.new("Folder")
-	plotsFolder.Name = "Plots"
-	plotsFolder.Parent = mapFolder
-	local plots = {}
-	for i = 1, Config.PlotCount do
-		plots[i] = buildPlot(plotsFolder, i)
+	local towersFolder = subFolder("Towers")
+	local towers = {}
+	for i = 1, Config.Tower.Count do
+		towers[i] = buildTower(towersFolder, i)
 	end
 
-	local biomesFolder = Instance.new("Folder")
-	biomesFolder.Name = "Biomes"
-	biomesFolder.Parent = mapFolder
+	local biomesFolder = subFolder("Biomes")
 	for _, biome in ipairs(Config.Biomes) do
 		buildBiome(biomesFolder, biome)
 	end
@@ -740,8 +1102,8 @@ function MapBuilder.Build()
 		BattlePads = battlePads,
 		ArenaCenter = arenaCenter,
 		ArenaSpawns = arenaSpawns,
-		Plots = plots,
 		HubSpawn = Config.HubSpawn,
+		Towers = towers,
 	}
 end
 

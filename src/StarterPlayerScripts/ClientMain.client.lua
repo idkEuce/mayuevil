@@ -1,6 +1,6 @@
 -- ClientMain.client.lua
--- All GUI built in code: HUD, biome indicator, shop, FF battle panel,
--- notify toasts, help panel, and the random music player.
+-- All GUI built in code: HUD, biome indicator, shop, dungeon garden tower,
+-- FF battle panel, notify toasts, help panel, and the random music player.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,6 +15,8 @@ local BattleAction = remotes:WaitForChild("BattleAction")
 local BattleUpdate = remotes:WaitForChild("BattleUpdate")
 local NotifyRemote = remotes:WaitForChild("Notify")
 local OpenShop = remotes:WaitForChild("OpenShop")
+local TowerAction = remotes:WaitForChild("TowerAction")
+local TowerUpdate = remotes:WaitForChild("TowerUpdate")
 
 ----------------------------------------------------------------------
 -- Style helpers
@@ -22,13 +24,17 @@ local OpenShop = remotes:WaitForChild("OpenShop")
 
 local COLOR_PANEL = Color3.fromRGB(25, 28, 38)
 local COLOR_PANEL_LIGHT = Color3.fromRGB(40, 45, 60)
+local COLOR_PANEL_LOCKED = Color3.fromRGB(32, 34, 42)
 local COLOR_GREEN = Color3.fromRGB(94, 204, 92)
+local COLOR_FREEZONE = Color3.fromRGB(105, 150, 105)
 local COLOR_GOLD = Color3.fromRGB(255, 205, 60)
 local COLOR_RED = Color3.fromRGB(230, 80, 80)
 local COLOR_BLUE = Color3.fromRGB(90, 160, 240)
+local COLOR_PURPLE = Color3.fromRGB(155, 105, 225)
 local COLOR_GREY = Color3.fromRGB(110, 115, 125)
 local COLOR_TEXT = Color3.fromRGB(245, 248, 255)
 local COLOR_MUTED = Color3.fromRGB(180, 188, 205)
+local COLOR_DARK_TEXT = Color3.fromRGB(20, 24, 30)
 
 local playerGui = player:WaitForChild("PlayerGui")
 local gui = Instance.new("ScreenGui")
@@ -91,7 +97,7 @@ local function makeButton(parent, text, size, position, color)
 	button.BorderSizePixel = 0
 	button.Text = text
 	button.Font = Enum.Font.GothamBold
-	button.TextColor3 = Color3.fromRGB(20, 24, 30)
+	button.TextColor3 = COLOR_DARK_TEXT
 	button.TextScaled = true
 	button.AutoButtonColor = true
 	button.Parent = parent
@@ -104,8 +110,38 @@ local function makeButton(parent, text, size, position, color)
 	return button
 end
 
+local function makePanel(widthScale, heightScale, minSize, maxSize)
+	local panel = makeFrame(gui, UDim2.new(widthScale, 0, heightScale, 0),
+		UDim2.new(0.5, 0, 0.5, 0), COLOR_PANEL, 0.05)
+	panel.AnchorPoint = Vector2.new(0.5, 0.5)
+	panel.Visible = false
+	local constraint = Instance.new("UISizeConstraint")
+	constraint.MinSize = minSize
+	constraint.MaxSize = maxSize
+	constraint.Parent = panel
+	return panel
+end
+
+local function makeScroll(parent, size, position)
+	local scroll = Instance.new("ScrollingFrame")
+	scroll.Size = size
+	scroll.Position = position
+	scroll.BackgroundTransparency = 1
+	scroll.BorderSizePixel = 0
+	scroll.ScrollBarThickness = 6
+	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	scroll.Parent = parent
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Vertical
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 8)
+	layout.Parent = scroll
+	return scroll
+end
+
 ----------------------------------------------------------------------
--- HUD (top-left): goop, vacuum carry, pen count
+-- HUD (top-left): goop, vacuum carry, tower slimes
 ----------------------------------------------------------------------
 
 local hud = makeFrame(gui, UDim2.new(0, 230, 0, 104), UDim2.new(0, 12, 0, 12), COLOR_PANEL, 0.15)
@@ -126,7 +162,17 @@ coinStroke.Parent = coin
 
 local goopLabel = makeLabel(hud, "Goop: 0", UDim2.new(1, -52, 0, 30), UDim2.new(0, 46, 0, 8), 22, COLOR_GOLD)
 local carryLabel = makeLabel(hud, "Vacuum: 0/5", UDim2.new(1, -24, 0, 26), UDim2.new(0, 12, 0, 42), 18)
-local penLabel = makeLabel(hud, "Pen: 0/6", UDim2.new(1, -24, 0, 26), UDim2.new(0, 12, 0, 70), 18)
+local towerLabel = makeLabel(hud, "Tower: 0/10", UDim2.new(1, -24, 0, 26), UDim2.new(0, 12, 0, 70), 18)
+
+local currentGoop = 0
+local towerGoopLabel = nil
+
+local function refreshGoopLabels()
+	goopLabel.Text = "Goop: " .. currentGoop
+	if towerGoopLabel then
+		towerGoopLabel.Text = "Goop: " .. currentGoop
+	end
+end
 
 local function refreshCarry()
 	local count = player:GetAttribute("CarryCount") or 0
@@ -134,18 +180,19 @@ local function refreshCarry()
 	carryLabel.Text = "Vacuum: " .. count .. "/" .. capacity
 end
 
-local function refreshPen()
-	local count = player:GetAttribute("PenCount") or 0
-	local capacity = player:GetAttribute("PenCapacity") or Config.StartPenCapacity
-	penLabel.Text = "Pen: " .. count .. "/" .. capacity
+local function refreshTowerCount()
+	local count = player:GetAttribute("TowerSlimeCount") or 0
+	local capacity = player:GetAttribute("TowerCapacity") or Config.Tower.FloorCapacity
+	towerLabel.Text = "Tower: " .. count .. "/" .. capacity
 end
 
 player:GetAttributeChangedSignal("CarryCount"):Connect(refreshCarry)
 player:GetAttributeChangedSignal("CarryCapacity"):Connect(refreshCarry)
-player:GetAttributeChangedSignal("PenCount"):Connect(refreshPen)
-player:GetAttributeChangedSignal("PenCapacity"):Connect(refreshPen)
+player:GetAttributeChangedSignal("TowerSlimeCount"):Connect(refreshTowerCount)
+player:GetAttributeChangedSignal("TowerCapacity"):Connect(refreshTowerCount)
 refreshCarry()
-refreshPen()
+refreshTowerCount()
+refreshGoopLabels()
 
 -- leaderstats may arrive a moment after the GUI, so wait in a thread.
 task.spawn(function()
@@ -156,7 +203,8 @@ task.spawn(function()
 	local goop = leaderstats:WaitForChild("Goop", 10)
 	if goop then
 		local function refreshGoop()
-			goopLabel.Text = "Goop: " .. goop.Value
+			currentGoop = goop.Value
+			refreshGoopLabels()
 		end
 		goop.Changed:Connect(refreshGoop)
 		refreshGoop()
@@ -167,8 +215,8 @@ end)
 -- Biome indicator (top-center) + notify toasts below it
 ----------------------------------------------------------------------
 
-local biomeLabel = makeLabel(gui, "Slime Ranch Hub", UDim2.new(0, 360, 0, 38),
-	UDim2.new(0.5, -180, 0, 10), 26, COLOR_TEXT, Enum.TextXAlignment.Center)
+local biomeLabel = makeLabel(gui, "Slime Ranch Hub", UDim2.new(0, 420, 0, 38),
+	UDim2.new(0.5, -210, 0, 10), 26, COLOR_TEXT, Enum.TextXAlignment.Center)
 local biomeShadow = Instance.new("UIStroke")
 biomeShadow.Color = Color3.fromRGB(15, 18, 25)
 biomeShadow.Thickness = 2
@@ -187,7 +235,11 @@ task.spawn(function()
 		if root then
 			local position = root.Position
 			local areaName = "Wilderness"
-			if flatDistance(position, Config.ArenaCenter) < 36 then
+			local hubDistance = flatDistance(position, Vector3.zero)
+			if math.abs(hubDistance - Config.Tower.RingRadius) <= Config.Tower.Footprint
+				and position.Y > 8 then
+				areaName = "Dungeon Garden Tower"
+			elseif flatDistance(position, Config.ArenaCenter) < 36 then
 				areaName = "PvP Arena"
 			else
 				local inBiome = false
@@ -199,7 +251,7 @@ task.spawn(function()
 					end
 				end
 				if not inBiome
-					and flatDistance(position, Vector3.zero) <= Config.PlotRingRadius + Config.PlotSize / 2 then
+					and hubDistance <= Config.Tower.RingRadius + Config.Tower.Footprint / 2 then
 					areaName = "Slime Ranch Hub"
 				end
 			end
@@ -271,13 +323,7 @@ end)
 -- Shop GUI
 ----------------------------------------------------------------------
 
-local shopPanel = makeFrame(gui, UDim2.new(0.55, 0, 0.78, 0), UDim2.new(0.5, 0, 0.5, 0), COLOR_PANEL, 0.05)
-shopPanel.AnchorPoint = Vector2.new(0.5, 0.5)
-shopPanel.Visible = false
-local shopSizeConstraint = Instance.new("UISizeConstraint")
-shopSizeConstraint.MinSize = Vector2.new(330, 380)
-shopSizeConstraint.MaxSize = Vector2.new(580, 560)
-shopSizeConstraint.Parent = shopPanel
+local shopPanel = makePanel(0.55, 0.78, Vector2.new(330, 380), Vector2.new(580, 580))
 
 makeLabel(shopPanel, "Slime Seller", UDim2.new(1, -70, 0, 44), UDim2.new(0, 16, 0, 8), 30, COLOR_GOLD)
 local shopClose = makeButton(shopPanel, "X", UDim2.new(0, 40, 0, 40), UDim2.new(1, -52, 0, 10), COLOR_RED)
@@ -292,32 +338,19 @@ sellAllButton.MouseButton1Click:Connect(function()
 end)
 
 local carryUpgradeButton = makeButton(shopPanel, "Vacuum Tank +2",
-	UDim2.new(0.5, -22, 0, 40), UDim2.new(0, 16, 0, 108), COLOR_BLUE)
+	UDim2.new(1, -32, 0, 40), UDim2.new(0, 16, 0, 108), COLOR_BLUE)
 carryUpgradeButton.TextColor3 = COLOR_TEXT
 carryUpgradeButton.MouseButton1Click:Connect(function()
 	ShopAction:FireServer("BuyUpgrade", "Carry")
 end)
 
-local penUpgradeButton = makeButton(shopPanel, "Pen Space +2",
-	UDim2.new(0.5, -22, 0, 40), UDim2.new(0.5, 6, 0, 108), COLOR_BLUE)
-penUpgradeButton.TextColor3 = COLOR_TEXT
-penUpgradeButton.MouseButton1Click:Connect(function()
-	ShopAction:FireServer("BuyUpgrade", "Pen")
-end)
+local shopNote = makeLabel(shopPanel,
+	"Bought slimes go to your tower (matching biome floor first).",
+	UDim2.new(1, -32, 0, 26), UDim2.new(0, 16, 0, 152), 15, COLOR_MUTED,
+	Enum.TextXAlignment.Center)
+shopNote.TextWrapped = true
 
-local shopScroll = Instance.new("ScrollingFrame")
-shopScroll.Size = UDim2.new(1, -32, 1, -168)
-shopScroll.Position = UDim2.new(0, 16, 0, 156)
-shopScroll.BackgroundTransparency = 1
-shopScroll.BorderSizePixel = 0
-shopScroll.ScrollBarThickness = 6
-shopScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-shopScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-shopScroll.Parent = shopPanel
-local shopLayout = Instance.new("UIListLayout")
-shopLayout.FillDirection = Enum.FillDirection.Vertical
-shopLayout.Padding = UDim.new(0, 8)
-shopLayout.Parent = shopScroll
+local shopScroll = makeScroll(shopPanel, UDim2.new(1, -32, 1, -196), UDim2.new(0, 16, 0, 184))
 
 for _, typeId in ipairs(Config.ShopOrder) do
 	local slimeType = Config.SlimeTypes[typeId]
@@ -357,21 +390,162 @@ for _, typeId in ipairs(Config.ShopOrder) do
 	end
 end
 
-OpenShop.OnClientEvent:Connect(function()
-	shopPanel.Visible = true
+----------------------------------------------------------------------
+-- Dungeon garden tower GUI
+----------------------------------------------------------------------
+
+local towerPanel = makePanel(0.62, 0.86, Vector2.new(360, 440), Vector2.new(620, 660))
+
+makeLabel(towerPanel, "Dungeon Garden Tower", UDim2.new(1, -190, 0, 44),
+	UDim2.new(0, 16, 0, 8), 30, COLOR_GOLD)
+towerGoopLabel = makeLabel(towerPanel, "Goop: 0", UDim2.new(0, 126, 0, 36),
+	UDim2.new(1, -182, 0, 12), 20, COLOR_GOLD, Enum.TextXAlignment.Right)
+local towerClose = makeButton(towerPanel, "X", UDim2.new(0, 40, 0, 40),
+	UDim2.new(1, -52, 0, 10), COLOR_RED)
+towerClose.MouseButton1Click:Connect(function()
+	towerPanel.Visible = false
+end)
+
+local towerNote = makeLabel(towerPanel,
+	"Biome floors: matching slimes make " .. Config.Tower.BiomeGoopMultiplier .. "x goop!",
+	UDim2.new(1, -32, 0, 28), UDim2.new(0, 16, 0, 56), 17, COLOR_GREEN,
+	Enum.TextXAlignment.Center)
+towerNote.TextWrapped = true
+
+local towerScroll = makeScroll(towerPanel, UDim2.new(1, -32, 1, -104), UDim2.new(0, 16, 0, 90))
+
+local function clearTowerRows()
+	for _, child in ipairs(towerScroll:GetChildren()) do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+end
+
+local function badgeInfo(kind)
+	if kind == "Free" then
+		return "FREEZONE", COLOR_FREEZONE
+	end
+	local slimeType = Config.SlimeTypes[kind]
+	if slimeType then
+		return string.upper(kind), slimeType.Color
+	end
+	return string.upper(tostring(kind)), COLOR_GREY
+end
+
+local function buildTowerRows(state)
+	clearTowerRows()
+	if not state or type(state.Floors) ~= "table" then
+		local empty = makeFrame(towerScroll, UDim2.new(1, -10, 0, 54),
+			UDim2.new(0, 0, 0, 0), COLOR_PANEL_LIGHT, 0.1)
+		makeLabel(empty, "Loading tower floors...", UDim2.new(1, -24, 1, 0),
+			UDim2.new(0, 12, 0, 0), 18, COLOR_MUTED, Enum.TextXAlignment.Center)
+		return
+	end
+
+	-- Floor 11 is created first / sorted first, so the list reads like a tower.
+	for floorIndex = Config.TotalFloors, 1, -1 do
+		local floor = state.Floors[floorIndex] or state.Floors[tostring(floorIndex)] or {}
+		local kind = floor.Kind or Config.FloorKind(floorIndex)
+		local floorName = floor.Name or Config.FloorName(floorIndex)
+		local unlocked = floor.Unlocked == true
+		local count = floor.Count or 0
+		local capacity = floor.Capacity or Config.Tower.FloorCapacity
+		local badgeText, badgeColor = badgeInfo(kind)
+
+		local rowColor = COLOR_PANEL_LIGHT
+		if not unlocked then
+			rowColor = COLOR_PANEL_LOCKED
+		end
+		local row = makeFrame(towerScroll, UDim2.new(1, -10, 0, 100),
+			UDim2.new(0, 0, 0, 0), rowColor, 0.08)
+		row.LayoutOrder = Config.TotalFloors - floorIndex
+
+		local badge = makeFrame(row, UDim2.new(0, 92, 0, 30),
+			UDim2.new(0, 10, 0, 10), badgeColor, 0)
+		addCorner(badge, 8)
+		makeLabel(badge, badgeText, UDim2.new(1, -8, 1, 0),
+			UDim2.new(0, 4, 0, 0), 13, COLOR_DARK_TEXT, Enum.TextXAlignment.Center)
+
+		local detailText
+		if kind == "Free" then
+			detailText = "Any slime can live here"
+		else
+			local slimeType = Config.SlimeTypes[kind]
+			local slimeName = kind .. " Slime"
+			if slimeType then
+				slimeName = slimeType.Name
+			end
+			detailText = slimeName .. " only • " .. Config.Tower.BiomeGoopMultiplier .. "x goop"
+		end
+
+		local nameColor = COLOR_TEXT
+		if not unlocked then
+			nameColor = COLOR_MUTED
+		end
+		makeLabel(row, floorName, UDim2.new(1, -124, 0, 30),
+			UDim2.new(0, 112, 0, 8), 19, nameColor)
+		local countText = "Slimes: " .. count .. "/" .. capacity .. " • " .. detailText
+		if not unlocked then
+			countText = "Locked • Capacity " .. capacity .. " • " .. detailText
+		end
+		makeLabel(row, countText, UDim2.new(1, -124, 0, 24),
+			UDim2.new(0, 112, 0, 39), 15, COLOR_MUTED)
+
+		if unlocked then
+			local teleportButton = makeButton(row, "Teleport",
+				UDim2.new(0.5, -16, 0, 28), UDim2.new(0, 10, 0, 66), COLOR_BLUE)
+			teleportButton.TextColor3 = COLOR_TEXT
+			local teleportFloor = floorIndex
+			teleportButton.MouseButton1Click:Connect(function()
+				TowerAction:FireServer("Teleport", teleportFloor)
+			end)
+
+			if floor.UpgradeCost then
+				local upgradeButton = makeButton(row,
+					"Capacity +" .. Config.Tower.CapacityUpgradeAmount
+						.. " - " .. floor.UpgradeCost .. " goop",
+					UDim2.new(0.5, -16, 0, 28), UDim2.new(0.5, 6, 0, 66), COLOR_GREEN)
+				local upgradeFloor = floorIndex
+				upgradeButton.MouseButton1Click:Connect(function()
+					TowerAction:FireServer("UpgradeCapacity", upgradeFloor)
+				end)
+			else
+				local maxButton = makeButton(row, "Max Capacity",
+					UDim2.new(0.5, -16, 0, 28), UDim2.new(0.5, 6, 0, 66), COLOR_GREY)
+				maxButton.Active = false
+				maxButton.AutoButtonColor = false
+			end
+		else
+			local unlockText = "Unlock"
+			if floor.UnlockCost then
+				unlockText = "Unlock - " .. floor.UnlockCost .. " goop"
+			end
+			local unlockButton = makeButton(row, unlockText,
+				UDim2.new(1, -20, 0, 28), UDim2.new(0, 10, 0, 66), COLOR_GOLD)
+			local unlockFloor = floorIndex
+			unlockButton.MouseButton1Click:Connect(function()
+				-- Always send the request; the server explains if an earlier
+				-- floor must be unlocked first or if goop is insufficient.
+				TowerAction:FireServer("Unlock", unlockFloor)
+			end)
+		end
+	end
+end
+
+buildTowerRows(nil)
+refreshGoopLabels()
+
+TowerUpdate.OnClientEvent:Connect(function(state)
+	buildTowerRows(state)
+	refreshGoopLabels()
 end)
 
 ----------------------------------------------------------------------
 -- Help panel
 ----------------------------------------------------------------------
 
-local helpPanel = makeFrame(gui, UDim2.new(0.55, 0, 0.78, 0), UDim2.new(0.5, 0, 0.5, 0), COLOR_PANEL, 0.05)
-helpPanel.AnchorPoint = Vector2.new(0.5, 0.5)
-helpPanel.Visible = false
-local helpSizeConstraint = Instance.new("UISizeConstraint")
-helpSizeConstraint.MinSize = Vector2.new(330, 380)
-helpSizeConstraint.MaxSize = Vector2.new(580, 560)
-helpSizeConstraint.Parent = helpPanel
+local helpPanel = makePanel(0.58, 0.84, Vector2.new(340, 420), Vector2.new(600, 640))
 
 makeLabel(helpPanel, "How to Play", UDim2.new(1, -70, 0, 44), UDim2.new(0, 16, 0, 8), 30, COLOR_GOLD)
 local helpClose = makeButton(helpPanel, "X", UDim2.new(0, 40, 0, 40), UDim2.new(1, -52, 0, 10), COLOR_RED)
@@ -386,19 +560,46 @@ for _, biome in ipairs(Config.Biomes) do
 		.. " (" .. slimeType.Element .. ")")
 end
 
-local helpText = makeLabel(helpPanel,
-	"1. Explore the biomes and catch wild slimes with E (your vacuum holds a limited number).\n"
-	.. "2. Bring slimes back to your plot and deposit them in your pen.\n"
-	.. "3. Pen slimes drop goop orbs over time — walk over orbs to collect goop, your currency.\n"
-	.. "4. Visit the Slime Seller at the hub to sell carried slimes, buy new slimes, and upgrade your vacuum tank and pen space.\n"
-	.. "5. For PvP, stand on a battle pad at the arena with another player on the other pad. Final Fantasy style: take turns choosing Attack, Skill, Heal, or Flee. Element matchups matter — Fire beats Nature and Frost, Nature beats Earth, Earth beats Fire, Frost beats Nature, Crystal beats almost everything!\n"
-	.. "6. Rare Golden Slimes sometimes appear in any biome. They are worth a fortune!\n\n"
+local helpScroll = makeScroll(helpPanel, UDim2.new(1, -32, 1, -76), UDim2.new(0, 16, 0, 60))
+local helpText = makeLabel(helpScroll,
+	"1. Explore the six biomes and catch tiny jelly slimes with E. Your vacuum holds a limited number.\n\n"
+	.. "2. Take slimes to your dungeon garden tower and deposit them with E at a floor gate.\n\n"
+	.. "3. Floors 1-5 are freezone gardens: any slime can live there, starting at "
+	.. Config.Tower.FloorCapacity .. " slimes per floor.\n\n"
+	.. "4. Higher floors are biome-locked in this order: Forest, Aqua, Desert, Frost, Magma, then Crystal. "
+	.. "Only the matching slime can live on each biome floor, and matching slimes make "
+	.. Config.Tower.BiomeGoopMultiplier .. "x goop there.\n\n"
+	.. "5. Tower slimes drop goop orbs over time. Walk over orbs to collect goop, your currency.\n\n"
+	.. "6. Open the Tower menu to unlock floors, upgrade floor capacity, and teleport between unlocked floors.\n\n"
+	.. "7. Visit the Slime Seller at the hub to sell carried slimes, buy new slimes for your tower, and upgrade your vacuum tank.\n\n"
+	.. "8. For PvP, stand on a battle pad at the arena with another player on the other pad. "
+	.. "Final Fantasy style: take turns choosing Attack, Skill, Heal, or Flee. Element matchups matter — "
+	.. "Fire beats Nature and Frost; Water beats Fire; Nature beats Earth; Earth beats Fire; "
+	.. "Frost beats Nature; Crystal beats almost everything!\n\n"
+	.. "9. Rare Golden Slimes sometimes appear in any biome. They are worth a fortune!\n\n"
 	.. "Biomes:\n" .. table.concat(biomeLines, "\n"),
-	UDim2.new(1, -32, 1, -76), UDim2.new(0, 16, 0, 60), 17)
+	UDim2.new(1, -10, 0, 760), UDim2.new(0, 0, 0, 0), 17)
 helpText.TextYAlignment = Enum.TextYAlignment.Top
 helpText.TextWrapped = true
 helpText.TextScaled = false
 helpText.TextSize = 16
+
+local function closePanels(exceptPanel)
+	if shopPanel ~= exceptPanel then
+		shopPanel.Visible = false
+	end
+	if towerPanel ~= exceptPanel then
+		towerPanel.Visible = false
+	end
+	if helpPanel ~= exceptPanel then
+		helpPanel.Visible = false
+	end
+end
+
+OpenShop.OnClientEvent:Connect(function()
+	closePanels(shopPanel)
+	shopPanel.Visible = true
+end)
 
 ----------------------------------------------------------------------
 -- Music player (random playlist)
@@ -451,13 +652,28 @@ end)
 playRandomTrack()
 
 ----------------------------------------------------------------------
--- Bottom-right buttons: Shop / Music / Help
+-- Bottom-right buttons: Shop / Tower / Music / Help
 ----------------------------------------------------------------------
 
 local shopButton = makeButton(gui, "Shop", UDim2.new(0, 130, 0, 46),
-	UDim2.new(1, -142, 1, -162), COLOR_GOLD)
+	UDim2.new(1, -142, 1, -216), COLOR_GOLD)
 shopButton.MouseButton1Click:Connect(function()
-	shopPanel.Visible = not shopPanel.Visible
+	local opening = not shopPanel.Visible
+	closePanels(shopPanel)
+	shopPanel.Visible = opening
+end)
+
+local towerButton = makeButton(gui, "Tower", UDim2.new(0, 130, 0, 46),
+	UDim2.new(1, -142, 1, -162), COLOR_PURPLE)
+towerButton.TextColor3 = COLOR_TEXT
+towerButton.MouseButton1Click:Connect(function()
+	local opening = not towerPanel.Visible
+	closePanels(towerPanel)
+	towerPanel.Visible = opening
+	if opening then
+		refreshGoopLabels()
+		TowerAction:FireServer("RequestState")
+	end
 end)
 
 local musicButton = makeButton(gui, "Music: On", UDim2.new(0, 130, 0, 46),
@@ -481,7 +697,9 @@ end)
 local helpButton = makeButton(gui, "Help", UDim2.new(0, 130, 0, 46),
 	UDim2.new(1, -142, 1, -54), COLOR_GREEN)
 helpButton.MouseButton1Click:Connect(function()
-	helpPanel.Visible = not helpPanel.Visible
+	local opening = not helpPanel.Visible
+	closePanels(helpPanel)
+	helpPanel.Visible = opening
 end)
 
 ----------------------------------------------------------------------
