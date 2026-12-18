@@ -1,0 +1,632 @@
+-- ClientMain.client.lua
+-- All GUI built in code: HUD, biome indicator, shop, FF battle panel,
+-- notify toasts, help panel, and the random music player.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local ShopAction = remotes:WaitForChild("ShopAction")
+local BattleAction = remotes:WaitForChild("BattleAction")
+local BattleUpdate = remotes:WaitForChild("BattleUpdate")
+local NotifyRemote = remotes:WaitForChild("Notify")
+local OpenShop = remotes:WaitForChild("OpenShop")
+
+----------------------------------------------------------------------
+-- Style helpers
+----------------------------------------------------------------------
+
+local COLOR_PANEL = Color3.fromRGB(25, 28, 38)
+local COLOR_PANEL_LIGHT = Color3.fromRGB(40, 45, 60)
+local COLOR_GREEN = Color3.fromRGB(94, 204, 92)
+local COLOR_GOLD = Color3.fromRGB(255, 205, 60)
+local COLOR_RED = Color3.fromRGB(230, 80, 80)
+local COLOR_BLUE = Color3.fromRGB(90, 160, 240)
+local COLOR_GREY = Color3.fromRGB(110, 115, 125)
+local COLOR_TEXT = Color3.fromRGB(245, 248, 255)
+local COLOR_MUTED = Color3.fromRGB(180, 188, 205)
+
+local playerGui = player:WaitForChild("PlayerGui")
+local gui = Instance.new("ScreenGui")
+gui.Name = "SlimeRanchGui"
+gui.ResetOnSpawn = false
+gui.Parent = playerGui
+
+local clickSound = Instance.new("Sound")
+clickSound.SoundId = Config.Audio.Sfx.Click
+clickSound.Volume = 0.5
+clickSound.Parent = SoundService
+
+local function playClick()
+	clickSound.TimePosition = 0
+	clickSound:Play()
+end
+
+local function addCorner(instance, radius)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, radius or 10)
+	corner.Parent = instance
+	return corner
+end
+
+local function makeFrame(parent, size, position, color, transparency)
+	local frame = Instance.new("Frame")
+	frame.Size = size
+	frame.Position = position
+	frame.BackgroundColor3 = color or COLOR_PANEL
+	frame.BackgroundTransparency = transparency or 0.15
+	frame.BorderSizePixel = 0
+	frame.Parent = parent
+	addCorner(frame, 12)
+	return frame
+end
+
+local function makeLabel(parent, text, size, position, maxTextSize, color, alignment)
+	local label = Instance.new("TextLabel")
+	label.Size = size
+	label.Position = position
+	label.BackgroundTransparency = 1
+	label.Text = text
+	label.Font = Enum.Font.GothamBold
+	label.TextColor3 = color or COLOR_TEXT
+	label.TextScaled = true
+	label.TextXAlignment = alignment or Enum.TextXAlignment.Left
+	label.Parent = parent
+	local constraint = Instance.new("UITextSizeConstraint")
+	constraint.MinTextSize = 10
+	constraint.MaxTextSize = maxTextSize or 20
+	constraint.Parent = label
+	return label
+end
+
+local function makeButton(parent, text, size, position, color)
+	local button = Instance.new("TextButton")
+	button.Size = size
+	button.Position = position
+	button.BackgroundColor3 = color or COLOR_GREEN
+	button.BorderSizePixel = 0
+	button.Text = text
+	button.Font = Enum.Font.GothamBold
+	button.TextColor3 = Color3.fromRGB(20, 24, 30)
+	button.TextScaled = true
+	button.AutoButtonColor = true
+	button.Parent = parent
+	addCorner(button, 10)
+	local constraint = Instance.new("UITextSizeConstraint")
+	constraint.MinTextSize = 10
+	constraint.MaxTextSize = 20
+	constraint.Parent = button
+	button.MouseButton1Click:Connect(playClick)
+	return button
+end
+
+----------------------------------------------------------------------
+-- HUD (top-left): goop, vacuum carry, pen count
+----------------------------------------------------------------------
+
+local hud = makeFrame(gui, UDim2.new(0, 230, 0, 104), UDim2.new(0, 12, 0, 12), COLOR_PANEL, 0.15)
+
+local coin = Instance.new("Frame")
+coin.Size = UDim2.new(0, 26, 0, 26)
+coin.Position = UDim2.new(0, 12, 0, 10)
+coin.BackgroundColor3 = COLOR_GOLD
+coin.BorderSizePixel = 0
+coin.Parent = hud
+local coinCorner = Instance.new("UICorner")
+coinCorner.CornerRadius = UDim.new(1, 0)
+coinCorner.Parent = coin
+local coinStroke = Instance.new("UIStroke")
+coinStroke.Color = Color3.fromRGB(200, 145, 20)
+coinStroke.Thickness = 3
+coinStroke.Parent = coin
+
+local goopLabel = makeLabel(hud, "Goop: 0", UDim2.new(1, -52, 0, 30), UDim2.new(0, 46, 0, 8), 22, COLOR_GOLD)
+local carryLabel = makeLabel(hud, "Vacuum: 0/5", UDim2.new(1, -24, 0, 26), UDim2.new(0, 12, 0, 42), 18)
+local penLabel = makeLabel(hud, "Pen: 0/6", UDim2.new(1, -24, 0, 26), UDim2.new(0, 12, 0, 70), 18)
+
+local function refreshCarry()
+	local count = player:GetAttribute("CarryCount") or 0
+	local capacity = player:GetAttribute("CarryCapacity") or Config.StartCarryCapacity
+	carryLabel.Text = "Vacuum: " .. count .. "/" .. capacity
+end
+
+local function refreshPen()
+	local count = player:GetAttribute("PenCount") or 0
+	local capacity = player:GetAttribute("PenCapacity") or Config.StartPenCapacity
+	penLabel.Text = "Pen: " .. count .. "/" .. capacity
+end
+
+player:GetAttributeChangedSignal("CarryCount"):Connect(refreshCarry)
+player:GetAttributeChangedSignal("CarryCapacity"):Connect(refreshCarry)
+player:GetAttributeChangedSignal("PenCount"):Connect(refreshPen)
+player:GetAttributeChangedSignal("PenCapacity"):Connect(refreshPen)
+refreshCarry()
+refreshPen()
+
+-- leaderstats may arrive a moment after the GUI, so wait in a thread.
+task.spawn(function()
+	local leaderstats = player:WaitForChild("leaderstats", 30)
+	if not leaderstats then
+		return
+	end
+	local goop = leaderstats:WaitForChild("Goop", 10)
+	if goop then
+		local function refreshGoop()
+			goopLabel.Text = "Goop: " .. goop.Value
+		end
+		goop.Changed:Connect(refreshGoop)
+		refreshGoop()
+	end
+end)
+
+----------------------------------------------------------------------
+-- Biome indicator (top-center) + notify toasts below it
+----------------------------------------------------------------------
+
+local biomeLabel = makeLabel(gui, "Slime Ranch Hub", UDim2.new(0, 360, 0, 38),
+	UDim2.new(0.5, -180, 0, 10), 26, COLOR_TEXT, Enum.TextXAlignment.Center)
+local biomeShadow = Instance.new("UIStroke")
+biomeShadow.Color = Color3.fromRGB(15, 18, 25)
+biomeShadow.Thickness = 2
+biomeShadow.Parent = biomeLabel
+
+local function flatDistance(a, b)
+	local dx = a.X - b.X
+	local dz = a.Z - b.Z
+	return math.sqrt(dx * dx + dz * dz)
+end
+
+task.spawn(function()
+	while true do
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if root then
+			local position = root.Position
+			local areaName = "Wilderness"
+			if flatDistance(position, Config.ArenaCenter) < 36 then
+				areaName = "PvP Arena"
+			else
+				local inBiome = false
+				for _, biome in ipairs(Config.Biomes) do
+					if flatDistance(position, biome.Center) < Config.BiomeSize / 2 then
+						areaName = biome.Name
+						inBiome = true
+						break
+					end
+				end
+				if not inBiome
+					and flatDistance(position, Vector3.zero) <= Config.PlotRingRadius + Config.PlotSize / 2 then
+					areaName = "Slime Ranch Hub"
+				end
+			end
+			biomeLabel.Text = areaName
+		end
+		task.wait(0.5)
+	end
+end)
+
+local toastContainer = Instance.new("Frame")
+toastContainer.Size = UDim2.new(0, 460, 0, 220)
+toastContainer.Position = UDim2.new(0.5, -230, 0, 56)
+toastContainer.BackgroundTransparency = 1
+toastContainer.BorderSizePixel = 0
+toastContainer.Parent = gui
+local toastLayout = Instance.new("UIListLayout")
+toastLayout.FillDirection = Enum.FillDirection.Vertical
+toastLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+toastLayout.Padding = UDim.new(0, 6)
+toastLayout.Parent = toastContainer
+
+NotifyRemote.OnClientEvent:Connect(function(message, kind)
+	local toast = Instance.new("TextLabel")
+	toast.Size = UDim2.new(0, 440, 0, 36)
+	toast.BackgroundColor3 = COLOR_PANEL
+	toast.BackgroundTransparency = 0.1
+	toast.BorderSizePixel = 0
+	toast.Text = tostring(message)
+	toast.Font = Enum.Font.GothamBold
+	toast.TextScaled = true
+	if kind == "good" then
+		toast.TextColor3 = COLOR_GREEN
+	elseif kind == "bad" then
+		toast.TextColor3 = COLOR_RED
+	else
+		toast.TextColor3 = COLOR_TEXT
+	end
+	toast.Parent = toastContainer
+	addCorner(toast, 10)
+	local constraint = Instance.new("UITextSizeConstraint")
+	constraint.MinTextSize = 10
+	constraint.MaxTextSize = 18
+	constraint.Parent = toast
+
+	-- Keep the stack short.
+	local toasts = {}
+	for _, child in ipairs(toastContainer:GetChildren()) do
+		if child:IsA("TextLabel") then
+			table.insert(toasts, child)
+		end
+	end
+	if #toasts > 5 then
+		toasts[1]:Destroy()
+	end
+
+	task.spawn(function()
+		task.wait(3.5)
+		if toast.Parent then
+			local fade = TweenService:Create(toast, TweenInfo.new(0.5),
+				{ TextTransparency = 1, BackgroundTransparency = 1 })
+			fade:Play()
+			fade.Completed:Wait()
+			toast:Destroy()
+		end
+	end)
+end)
+
+----------------------------------------------------------------------
+-- Shop GUI
+----------------------------------------------------------------------
+
+local shopPanel = makeFrame(gui, UDim2.new(0.55, 0, 0.78, 0), UDim2.new(0.5, 0, 0.5, 0), COLOR_PANEL, 0.05)
+shopPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+shopPanel.Visible = false
+local shopSizeConstraint = Instance.new("UISizeConstraint")
+shopSizeConstraint.MinSize = Vector2.new(330, 380)
+shopSizeConstraint.MaxSize = Vector2.new(580, 560)
+shopSizeConstraint.Parent = shopPanel
+
+makeLabel(shopPanel, "Slime Seller", UDim2.new(1, -70, 0, 44), UDim2.new(0, 16, 0, 8), 30, COLOR_GOLD)
+local shopClose = makeButton(shopPanel, "X", UDim2.new(0, 40, 0, 40), UDim2.new(1, -52, 0, 10), COLOR_RED)
+shopClose.MouseButton1Click:Connect(function()
+	shopPanel.Visible = false
+end)
+
+local sellAllButton = makeButton(shopPanel, "Sell Carried Slimes",
+	UDim2.new(1, -32, 0, 42), UDim2.new(0, 16, 0, 58), COLOR_GOLD)
+sellAllButton.MouseButton1Click:Connect(function()
+	ShopAction:FireServer("SellAll")
+end)
+
+local carryUpgradeButton = makeButton(shopPanel, "Vacuum Tank +2",
+	UDim2.new(0.5, -22, 0, 40), UDim2.new(0, 16, 0, 108), COLOR_BLUE)
+carryUpgradeButton.TextColor3 = COLOR_TEXT
+carryUpgradeButton.MouseButton1Click:Connect(function()
+	ShopAction:FireServer("BuyUpgrade", "Carry")
+end)
+
+local penUpgradeButton = makeButton(shopPanel, "Pen Space +2",
+	UDim2.new(0.5, -22, 0, 40), UDim2.new(0.5, 6, 0, 108), COLOR_BLUE)
+penUpgradeButton.TextColor3 = COLOR_TEXT
+penUpgradeButton.MouseButton1Click:Connect(function()
+	ShopAction:FireServer("BuyUpgrade", "Pen")
+end)
+
+local shopScroll = Instance.new("ScrollingFrame")
+shopScroll.Size = UDim2.new(1, -32, 1, -168)
+shopScroll.Position = UDim2.new(0, 16, 0, 156)
+shopScroll.BackgroundTransparency = 1
+shopScroll.BorderSizePixel = 0
+shopScroll.ScrollBarThickness = 6
+shopScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+shopScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+shopScroll.Parent = shopPanel
+local shopLayout = Instance.new("UIListLayout")
+shopLayout.FillDirection = Enum.FillDirection.Vertical
+shopLayout.Padding = UDim.new(0, 8)
+shopLayout.Parent = shopScroll
+
+for _, typeId in ipairs(Config.ShopOrder) do
+	local slimeType = Config.SlimeTypes[typeId]
+	local row = makeFrame(shopScroll, UDim2.new(1, -10, 0, 66), UDim2.new(0, 0, 0, 0), COLOR_PANEL_LIGHT, 0.1)
+
+	local swatch = Instance.new("Frame")
+	swatch.Size = UDim2.new(0, 46, 0, 46)
+	swatch.Position = UDim2.new(0, 10, 0, 10)
+	swatch.BackgroundColor3 = slimeType.Color
+	swatch.BorderSizePixel = 0
+	swatch.Parent = row
+	addCorner(swatch, 12)
+	local swatchStroke = Instance.new("UIStroke")
+	swatchStroke.Color = slimeType.AccentColor
+	swatchStroke.Thickness = 3
+	swatchStroke.Parent = swatch
+
+	makeLabel(row, slimeType.Name .. "  (" .. slimeType.Element .. ")",
+		UDim2.new(1, -220, 0, 28), UDim2.new(0, 66, 0, 6), 20)
+	makeLabel(row, "HP " .. slimeType.HP .. "  ATK " .. slimeType.Attack
+		.. "  DEF " .. slimeType.Defense .. "  SPD " .. slimeType.Speed
+		.. "  •  " .. slimeType.GoopValue .. " goop/orb  •  Sell " .. slimeType.SellPrice,
+		UDim2.new(1, -220, 0, 24), UDim2.new(0, 66, 0, 36), 15, COLOR_MUTED)
+
+	if slimeType.BuyPrice then
+		local buyButton = makeButton(row, "Buy - " .. slimeType.BuyPrice .. " goop",
+			UDim2.new(0, 140, 0, 44), UDim2.new(1, -152, 0, 11), COLOR_GREEN)
+		local buyTypeId = typeId
+		buyButton.MouseButton1Click:Connect(function()
+			ShopAction:FireServer("Buy", buyTypeId)
+		end)
+	else
+		local notForSale = makeButton(row, "Not for sale",
+			UDim2.new(0, 140, 0, 44), UDim2.new(1, -152, 0, 11), COLOR_GREY)
+		notForSale.Active = false
+		notForSale.AutoButtonColor = false
+	end
+end
+
+OpenShop.OnClientEvent:Connect(function()
+	shopPanel.Visible = true
+end)
+
+----------------------------------------------------------------------
+-- Help panel
+----------------------------------------------------------------------
+
+local helpPanel = makeFrame(gui, UDim2.new(0.55, 0, 0.78, 0), UDim2.new(0.5, 0, 0.5, 0), COLOR_PANEL, 0.05)
+helpPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+helpPanel.Visible = false
+local helpSizeConstraint = Instance.new("UISizeConstraint")
+helpSizeConstraint.MinSize = Vector2.new(330, 380)
+helpSizeConstraint.MaxSize = Vector2.new(580, 560)
+helpSizeConstraint.Parent = helpPanel
+
+makeLabel(helpPanel, "How to Play", UDim2.new(1, -70, 0, 44), UDim2.new(0, 16, 0, 8), 30, COLOR_GOLD)
+local helpClose = makeButton(helpPanel, "X", UDim2.new(0, 40, 0, 40), UDim2.new(1, -52, 0, 10), COLOR_RED)
+helpClose.MouseButton1Click:Connect(function()
+	helpPanel.Visible = false
+end)
+
+local biomeLines = {}
+for _, biome in ipairs(Config.Biomes) do
+	local slimeType = Config.SlimeTypes[biome.SlimeType]
+	table.insert(biomeLines, "• " .. biome.Name .. " — " .. slimeType.Name
+		.. " (" .. slimeType.Element .. ")")
+end
+
+local helpText = makeLabel(helpPanel,
+	"1. Explore the biomes and catch wild slimes with E (your vacuum holds a limited number).\n"
+	.. "2. Bring slimes back to your plot and deposit them in your pen.\n"
+	.. "3. Pen slimes drop goop orbs over time — walk over orbs to collect goop, your currency.\n"
+	.. "4. Visit the Slime Seller at the hub to sell carried slimes, buy new slimes, and upgrade your vacuum tank and pen space.\n"
+	.. "5. For PvP, stand on a battle pad at the arena with another player on the other pad. Final Fantasy style: take turns choosing Attack, Skill, Heal, or Flee. Element matchups matter — Fire beats Nature and Frost, Nature beats Earth, Earth beats Fire, Frost beats Nature, Crystal beats almost everything!\n"
+	.. "6. Rare Golden Slimes sometimes appear in any biome. They are worth a fortune!\n\n"
+	.. "Biomes:\n" .. table.concat(biomeLines, "\n"),
+	UDim2.new(1, -32, 1, -76), UDim2.new(0, 16, 0, 60), 17)
+helpText.TextYAlignment = Enum.TextYAlignment.Top
+helpText.TextWrapped = true
+helpText.TextScaled = false
+helpText.TextSize = 16
+
+----------------------------------------------------------------------
+-- Music player (random playlist)
+----------------------------------------------------------------------
+
+local music = Instance.new("Sound")
+music.Name = "BackgroundMusic"
+music.Volume = Config.Audio.MusicVolume
+music.Looped = false
+music.Parent = SoundService
+
+local musicOn = true
+local currentTrackIndex = nil
+local trackToken = 0
+
+local function playRandomTrack()
+	local playlist = Config.Audio.MusicPlaylist
+	if #playlist == 0 then
+		return
+	end
+	local index = math.random(1, #playlist)
+	if #playlist > 1 then
+		while index == currentTrackIndex do
+			index = math.random(1, #playlist)
+		end
+	end
+	currentTrackIndex = index
+	trackToken = trackToken + 1
+	local token = trackToken
+	music.SoundId = "rbxassetid://" .. playlist[index]
+	music.TimePosition = 0
+	if musicOn then
+		music:Play()
+	end
+	-- Skip tracks that fail to load.
+	task.spawn(function()
+		task.wait(4)
+		if token == trackToken and music.TimeLength == 0 then
+			playRandomTrack()
+		end
+	end)
+end
+
+music.Ended:Connect(function()
+	if musicOn then
+		playRandomTrack()
+	end
+end)
+
+playRandomTrack()
+
+----------------------------------------------------------------------
+-- Bottom-right buttons: Shop / Music / Help
+----------------------------------------------------------------------
+
+local shopButton = makeButton(gui, "Shop", UDim2.new(0, 130, 0, 46),
+	UDim2.new(1, -142, 1, -162), COLOR_GOLD)
+shopButton.MouseButton1Click:Connect(function()
+	shopPanel.Visible = not shopPanel.Visible
+end)
+
+local musicButton = makeButton(gui, "Music: On", UDim2.new(0, 130, 0, 46),
+	UDim2.new(1, -142, 1, -108), COLOR_BLUE)
+musicButton.TextColor3 = COLOR_TEXT
+musicButton.MouseButton1Click:Connect(function()
+	musicOn = not musicOn
+	if musicOn then
+		musicButton.Text = "Music: On"
+		if music.TimeLength > 0 and music.TimePosition > 0 then
+			music:Resume()
+		else
+			playRandomTrack()
+		end
+	else
+		musicButton.Text = "Music: Off"
+		music:Pause()
+	end
+end)
+
+local helpButton = makeButton(gui, "Help", UDim2.new(0, 130, 0, 46),
+	UDim2.new(1, -142, 1, -54), COLOR_GREEN)
+helpButton.MouseButton1Click:Connect(function()
+	helpPanel.Visible = not helpPanel.Visible
+end)
+
+----------------------------------------------------------------------
+-- Battle GUI (FF style, bottom panel)
+----------------------------------------------------------------------
+
+local battlePanel = makeFrame(gui, UDim2.new(0.92, 0, 0, 196), UDim2.new(0.5, 0, 1, -12), COLOR_PANEL, 0.05)
+battlePanel.AnchorPoint = Vector2.new(0.5, 1)
+battlePanel.Visible = false
+local battleSizeConstraint = Instance.new("UISizeConstraint")
+battleSizeConstraint.MaxSize = Vector2.new(780, 196)
+battleSizeConstraint.Parent = battlePanel
+
+-- Enemy block (top-right)
+local enemyNameLabel = makeLabel(battlePanel, "Enemy", UDim2.new(0.46, 0, 0, 28),
+	UDim2.new(0.52, 0, 0, 8), 20, COLOR_RED, Enum.TextXAlignment.Right)
+local enemyHpBg = makeFrame(battlePanel, UDim2.new(0.46, 0, 0, 20),
+	UDim2.new(0.52, 0, 0, 38), Color3.fromRGB(45, 30, 32), 0)
+enemyHpBg.ClipsDescendants = true
+local enemyHpFill = Instance.new("Frame")
+enemyHpFill.Size = UDim2.new(1, 0, 1, 0)
+enemyHpFill.BackgroundColor3 = COLOR_RED
+enemyHpFill.BorderSizePixel = 0
+enemyHpFill.Parent = enemyHpBg
+local enemyHpLabel = makeLabel(battlePanel, "", UDim2.new(0.46, 0, 0, 20),
+	UDim2.new(0.52, 0, 0, 38), 15, COLOR_TEXT, Enum.TextXAlignment.Center)
+
+-- Player block (top-left)
+local selfNameLabel = makeLabel(battlePanel, "You", UDim2.new(0.46, 0, 0, 28),
+	UDim2.new(0.02, 0, 0, 8), 20, COLOR_GREEN)
+local selfHpBg = makeFrame(battlePanel, UDim2.new(0.46, 0, 0, 20),
+	UDim2.new(0.02, 0, 0, 38), Color3.fromRGB(28, 42, 30), 0)
+selfHpBg.ClipsDescendants = true
+local selfHpFill = Instance.new("Frame")
+selfHpFill.Size = UDim2.new(1, 0, 1, 0)
+selfHpFill.BackgroundColor3 = COLOR_GREEN
+selfHpFill.BorderSizePixel = 0
+selfHpFill.Parent = selfHpBg
+local selfHpLabel = makeLabel(battlePanel, "", UDim2.new(0.46, 0, 0, 20),
+	UDim2.new(0.02, 0, 0, 38), 15, COLOR_TEXT, Enum.TextXAlignment.Center)
+
+local selfMpBg = makeFrame(battlePanel, UDim2.new(0.46, 0, 0, 14),
+	UDim2.new(0.02, 0, 0, 62), Color3.fromRGB(26, 34, 52), 0)
+selfMpBg.ClipsDescendants = true
+local selfMpFill = Instance.new("Frame")
+selfMpFill.Size = UDim2.new(1, 0, 1, 0)
+selfMpFill.BackgroundColor3 = COLOR_BLUE
+selfMpFill.BorderSizePixel = 0
+selfMpFill.Parent = selfMpBg
+local selfMpLabel = makeLabel(battlePanel, "", UDim2.new(0.46, 0, 0, 14),
+	UDim2.new(0.02, 0, 0, 62), 12, COLOR_TEXT, Enum.TextXAlignment.Center)
+
+-- Battle log (center)
+local battleLogLabel = makeLabel(battlePanel, "", UDim2.new(0.96, 0, 0, 52),
+	UDim2.new(0.02, 0, 0, 82), 18, COLOR_TEXT, Enum.TextXAlignment.Center)
+battleLogLabel.TextWrapped = true
+battleLogLabel.TextYAlignment = Enum.TextYAlignment.Top
+
+-- Action buttons
+local lastBattleState = nil
+local actionButtons = {}
+
+local function makeActionButton(action, text, xScale, color)
+	local button = makeButton(battlePanel, text, UDim2.new(0.235, 0, 0, 46),
+		UDim2.new(xScale, 0, 1, -56), color)
+	button.MouseButton1Click:Connect(function()
+		if lastBattleState and lastBattleState.Phase == "choose"
+			and lastBattleState.Turn == player.UserId then
+			BattleAction:FireServer(action)
+		end
+	end)
+	actionButtons[action] = button
+	return button
+end
+
+local attackButton = makeActionButton("Attack", "Attack", 0.02, COLOR_RED)
+attackButton.TextColor3 = COLOR_TEXT
+local skillButton = makeActionButton("Skill", "Skill", 0.265, COLOR_BLUE)
+skillButton.TextColor3 = COLOR_TEXT
+local healButton = makeActionButton("Heal", "Heal", 0.51, COLOR_GREEN)
+local fleeButton = makeActionButton("Flee", "Flee", 0.755, COLOR_GREY)
+fleeButton.TextColor3 = COLOR_TEXT
+
+local buttonBaseColors = {
+	Attack = COLOR_RED,
+	Skill = COLOR_BLUE,
+	Heal = COLOR_GREEN,
+	Flee = COLOR_GREY,
+}
+
+local function setBar(fill, value, maxValue)
+	local fraction = 0
+	if maxValue and maxValue > 0 then
+		fraction = math.clamp(value / maxValue, 0, 1)
+	end
+	local tween = TweenService:Create(fill, TweenInfo.new(0.4, Enum.EasingStyle.Quad),
+		{ Size = UDim2.new(fraction, 0, 1, 0) })
+	tween:Play()
+end
+
+BattleUpdate.OnClientEvent:Connect(function(state)
+	lastBattleState = state
+	if not state then
+		battlePanel.Visible = false
+		return
+	end
+	battlePanel.Visible = true
+
+	local selfInfo = state.Players[tostring(player.UserId)]
+	local enemyInfo = nil
+	for userId, info in pairs(state.Players) do
+		if userId ~= tostring(player.UserId) then
+			enemyInfo = info
+		end
+	end
+	if not selfInfo or not enemyInfo then
+		return
+	end
+
+	selfNameLabel.Text = selfInfo.Name .. "'s " .. selfInfo.SlimeName
+		.. " (" .. selfInfo.Element .. ")"
+	enemyNameLabel.Text = enemyInfo.Name .. "'s " .. enemyInfo.SlimeName
+		.. " (" .. enemyInfo.Element .. ")"
+
+	setBar(selfHpFill, selfInfo.HP, selfInfo.MaxHP)
+	selfHpLabel.Text = "HP " .. selfInfo.HP .. " / " .. selfInfo.MaxHP
+	setBar(selfMpFill, selfInfo.MP, selfInfo.MaxMP)
+	selfMpLabel.Text = "MP " .. selfInfo.MP .. " / " .. selfInfo.MaxMP
+	setBar(enemyHpFill, enemyInfo.HP, enemyInfo.MaxHP)
+	enemyHpLabel.Text = "HP " .. enemyInfo.HP .. " / " .. enemyInfo.MaxHP
+
+	battleLogLabel.Text = state.Log or ""
+
+	local skillName = Config.Battle.Skills[selfInfo.Element] or "Skill"
+	skillButton.Text = skillName .. " (" .. Config.Battle.SkillMPCost .. " MP)"
+	healButton.Text = "Heal (x" .. selfInfo.Potions .. ")"
+
+	local myTurn = state.Phase == "choose" and state.Turn == player.UserId
+	for action, button in pairs(actionButtons) do
+		button.Active = myTurn
+		button.AutoButtonColor = myTurn
+		if myTurn then
+			button.BackgroundColor3 = buttonBaseColors[action]
+		else
+			button.BackgroundColor3 = Color3.fromRGB(70, 74, 84)
+		end
+	end
+end)
