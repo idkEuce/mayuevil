@@ -1,5 +1,5 @@
 -- SlimeManager.lua
--- Tiny jelly voxel slimes: model construction (translucent jelly cube body,
+-- Tiny jelly voxel slimes: model construction (egg-shaped jelly dome body,
 -- per-type flair), extra-squishy squash-and-stretch hop wander with jelly
 -- wobble, wild biome spawning with catch prompts, and goop orb generation
 -- for slimes living in a player's dungeon-garden tower.
@@ -25,15 +25,14 @@ local function getFolder(name)
 end
 
 ----------------------------------------------------------------------
--- Model construction: tiny jelly voxel cube
+-- Model construction: tiny egg-shaped jelly voxel dome
 ----------------------------------------------------------------------
 
--- Builds a tiny jelly slime with origin at the bottom center of the body.
+-- Builds a tiny egg jelly slime, origin at bottom center of the flat base.
 -- Front faces -Z. No catch prompt here; Init adds it for wild slimes.
 function SlimeManager.CreateSlimeModel(typeId)
 	local slimeType = Config.SlimeTypes[typeId]
 	local s = slimeType.Size -- about 2 studs: tiny!
-	local bodyH = s * 0.82
 
 	local model = Instance.new("Model")
 	model.Name = slimeType.Name
@@ -57,47 +56,78 @@ function SlimeManager.CreateSlimeModel(typeId)
 		return part
 	end
 
-	-- Main jelly body cube: translucent and glossy
-	local body = addPart("Body", Vector3.new(s, bodyH, s),
-		Vector3.new(0, bodyH / 2, 0), slimeType.Color,
-		Enum.Material.SmoothPlastic, 0.32)
+	-- Egg body: semi-squished flat dome, wider than tall, flat bottom,
+	-- round footprint. Stacked voxel layers; each layer is depth rows
+	-- (back to front) with widths in voxels, consecutive equal-width rows
+	-- merged into one box. Diameter 1.15*Size, total height 0.72*Size.
+	local diameter = s * 1.15
+	local u = diameter / 6 -- voxel unit across
+	local rowDepth = diameter / 5
+	local topY = s * 0.72 -- dome top surface
+	local layers = {
+		{ Name = "Belly", Height = 0.30, Widths = { 4, 6, 6, 6, 4 },
+			Color = slimeType.Color, Transparency = 0.32 },
+		{ Name = "Taper", Height = 0.16, Widths = { 2, 4, 5, 4, 2 },
+			Color = slimeType.Color, Transparency = 0.32 },
+		{ Name = "Upper", Height = 0.14, Widths = { 2, 4, 4, 4, 2 },
+			Color = slimeType.Color, Transparency = 0.32 },
+		{ Name = "DomeCap", Height = 0.12, Widths = { 1, 2, 1 },
+			Color = slimeType.AccentColor, Transparency = 0.2 },
+	}
+	local body = nil
+	local layerY = 0
+	for layerIndex, layer in ipairs(layers) do
+		local h = layer.Height * s
+		local rows = layer.Widths
+		local rowCount = #rows
+		local i = 1
+		while i <= rowCount do
+			local j = i
+			while j < rowCount and rows[j + 1] == rows[i] do
+				j = j + 1
+			end
+			local zCenter = ((i - (rowCount + 1) / 2) + (j - (rowCount + 1) / 2)) / 2 * rowDepth
+			local part = addPart(layer.Name,
+				Vector3.new(rows[i] * u, h, (j - i + 1) * rowDepth),
+				Vector3.new(0, layerY + h / 2, zCenter),
+				layer.Color, Enum.Material.SmoothPlastic, layer.Transparency)
+			if layerIndex == 1 and rows[i] == 6 then
+				body = part -- widest belly slab is the primary part
+			end
+			i = j + 1
+		end
+		layerY = layerY + h
+	end
 	body.CanQuery = true -- so the catch prompt can detect players
 	model.PrimaryPart = body
 
-	-- Smaller top cube (jelly cap)
-	local topH = s * 0.45
-	local topCenterY = bodyH + topH / 2 - 0.08
-	local topY = topCenterY + topH / 2 -- top surface of the cap
-	addPart("Top", Vector3.new(s * 0.6, topH, s * 0.6),
-		Vector3.new(0, topCenterY, 0), slimeType.AccentColor,
-		Enum.Material.SmoothPlastic, 0.18)
-
 	-- Glowing inner core, visible through the jelly
-	addPart("Core", Vector3.new(s * 0.38, s * 0.38, s * 0.38),
-		Vector3.new(0, bodyH * 0.48, 0), slimeType.AccentColor,
+	addPart("Core", Vector3.new(s * 0.34, s * 0.34, s * 0.34),
+		Vector3.new(0, s * 0.27, 0), slimeType.AccentColor,
 		Enum.Material.Neon, 0)
 
-	-- Gloss highlight on the top-front corner of the cap
-	addPart("Gloss", Vector3.new(s * 0.3, s * 0.08, s * 0.3),
-		Vector3.new(-s * 0.16, topY + 0.01, -s * 0.16),
-		Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic, 0.25)
+	-- Gloss highlight on the front slope of the dome
+	addPart("Gloss", Vector3.new(s * 0.16, s * 0.06, s * 0.18),
+		Vector3.new(-s * 0.08, topY - s * 0.05, -s * 0.3),
+		Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic, 0.25,
+		CFrame.Angles(-0.45, 0, 0.25))
 
-	-- Cute face on the -Z side: big eyes, sparkles, mouth, cheeks
-	local faceZ = -s / 2
+	-- Cute face on the curved front belly (-Z): big eyes, sparkles, cheeks
+	local faceZ = -diameter / 2
 	local black = Color3.fromRGB(30, 30, 35)
 	local white = Color3.fromRGB(255, 255, 255)
 	for _, side in ipairs({ -1, 1 }) do
-		addPart("Eye", Vector3.new(s * 0.22, s * 0.3, 0.08),
-			Vector3.new(side * s * 0.24, bodyH * 0.6, faceZ - 0.03), black)
-		addPart("Sparkle", Vector3.new(s * 0.09, s * 0.09, 0.05),
-			Vector3.new(side * s * 0.24 - s * 0.04, bodyH * 0.6 + s * 0.07, faceZ - 0.08),
+		addPart("Eye", Vector3.new(s * 0.2, s * 0.2, 0.08),
+			Vector3.new(side * s * 0.2, s * 0.18, faceZ - 0.03), black)
+		addPart("Sparkle", Vector3.new(s * 0.08, s * 0.08, 0.05),
+			Vector3.new(side * s * 0.2 - s * 0.035, s * 0.235, faceZ - 0.08),
 			white)
-		addPart("Cheek", Vector3.new(s * 0.3, s * 0.16, 0.05),
-			Vector3.new(side * s * 0.38, bodyH * 0.4, faceZ - 0.02),
+		addPart("Cheek", Vector3.new(s * 0.2, s * 0.12, 0.05),
+			Vector3.new(side * s * 0.28, s * 0.11, faceZ - 0.015),
 			Color3.fromRGB(250, 150, 170), Enum.Material.SmoothPlastic, 0.3)
 	end
-	addPart("Mouth", Vector3.new(s * 0.26, s * 0.1, 0.06),
-		Vector3.new(0, bodyH * 0.36, faceZ - 0.03), black)
+	addPart("Mouth", Vector3.new(s * 0.22, s * 0.08, 0.06),
+		Vector3.new(0, s * 0.09, faceZ - 0.02), black)
 
 	-- Per-type flair
 	if typeId == "Forest" then
@@ -124,15 +154,15 @@ function SlimeManager.CreateSlimeModel(typeId)
 		end
 		for _, side in ipairs({ -1, 1 }) do
 			addPart("Drip", Vector3.new(0.14, 0.4, 0.14),
-				Vector3.new(side * s * 0.42, bodyH * 0.82, -s * 0.3),
+				Vector3.new(side * s * 0.42, s * 0.5, -s * 0.38),
 				slimeType.AccentColor, Enum.Material.SmoothPlastic, 0.25)
 		end
 	elseif typeId == "Aqua" then
 		-- Bubbles floating inside the jelly
 		local bubbleSpots = {
-			{ s * 0.24, bodyH * 0.72, s * 0.12, 0.2 },
-			{ -s * 0.27, bodyH * 0.45, -s * 0.05, 0.26 },
-			{ s * 0.05, bodyH * 0.28, s * 0.27, 0.15 },
+			{ s * 0.24, s * 0.42, s * 0.12, 0.2 },
+			{ -s * 0.27, s * 0.26, -s * 0.05, 0.26 },
+			{ s * 0.05, s * 0.16, s * 0.27, 0.15 },
 		}
 		for _, spot in ipairs(bubbleSpots) do
 			addPart("Bubble", Vector3.new(spot[4], spot[4], spot[4]),
@@ -157,21 +187,21 @@ function SlimeManager.CreateSlimeModel(typeId)
 	elseif typeId == "Tundra" then
 		-- Snow cap layer + snowball
 		local snow = Color3.fromRGB(245, 250, 255)
-		addPart("SnowCap", Vector3.new(s * 0.68, s * 0.22, s * 0.68),
-			Vector3.new(0, topY + s * 0.07, 0), snow)
+		addPart("SnowCap", Vector3.new(s * 0.62, s * 0.18, s * 0.62),
+			Vector3.new(0, topY + s * 0.05, 0), snow)
 		addPart("Snowball", Vector3.new(s * 0.2, s * 0.2, s * 0.2),
-			Vector3.new(s * 0.18, topY + s * 0.24, -s * 0.1), snow)
+			Vector3.new(s * 0.16, topY + s * 0.2, -s * 0.08), snow)
 	elseif typeId == "Magma" then
 		-- Glowing ember cracks on the sides/back
 		local ember = Color3.fromRGB(255, 140, 40)
 		addPart("Ember", Vector3.new(0.08, 0.3, 0.18),
-			Vector3.new(s / 2 + 0.01, bodyH * 0.55, s * 0.15), ember,
+			Vector3.new(s * 0.575 + 0.01, s * 0.18, s * 0.1), ember,
 			Enum.Material.Neon, 0, CFrame.Angles(0.4, 0, 0))
 		addPart("Ember", Vector3.new(0.08, 0.24, 0.16),
-			Vector3.new(-s / 2 - 0.01, bodyH * 0.35, -s * 0.1), ember,
+			Vector3.new(-s * 0.575 - 0.01, s * 0.12, -s * 0.05), ember,
 			Enum.Material.Neon, 0, CFrame.Angles(-0.3, 0, 0))
 		addPart("Ember", Vector3.new(0.18, 0.28, 0.08),
-			Vector3.new(s * 0.2, bodyH * 0.72, s / 2 + 0.01), ember,
+			Vector3.new(s * 0.15, s * 0.22, s * 0.575 + 0.01), ember,
 			Enum.Material.Neon, 0, CFrame.Angles(0, 0, 0.35))
 	elseif typeId == "Crystal" then
 		-- Crystal shards growing from the cap
@@ -195,16 +225,16 @@ function SlimeManager.CreateSlimeModel(typeId)
 				Enum.Material.Neon, 0.45)
 		end
 		addPart("ToxicMouth", Vector3.new(s * 0.34, s * 0.14, 0.05),
-			Vector3.new(0, bodyH * 0.34, faceZ - 0.045),
+			Vector3.new(0, s * 0.085, faceZ - 0.045),
 			Color3.fromRGB(60, 25, 90))
 	elseif typeId == "Golden" then
 		-- Little crown: band + four points
 		local gold = Color3.fromRGB(255, 200, 40)
-		addPart("CrownBand", Vector3.new(s * 0.55, s * 0.16, s * 0.55),
+		addPart("CrownBand", Vector3.new(s * 0.44, s * 0.16, s * 0.44),
 			Vector3.new(0, topY + s * 0.06, 0), gold, Enum.Material.Neon, 0)
 		for _, corner in ipairs({ { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
 			addPart("CrownPoint", Vector3.new(s * 0.14, s * 0.26, s * 0.14),
-				Vector3.new(corner[1] * s * 0.2, topY + s * 0.24, corner[2] * s * 0.2),
+				Vector3.new(corner[1] * s * 0.16, topY + s * 0.24, corner[2] * s * 0.16),
 				gold, Enum.Material.Neon, 0)
 		end
 	end
@@ -213,7 +243,7 @@ function SlimeManager.CreateSlimeModel(typeId)
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "NameLabel"
 	billboard.Size = UDim2.new(3, 0, 0.75, 0)
-	billboard.StudsOffset = Vector3.new(0, topY + 0.85, 0)
+	billboard.StudsOffset = Vector3.new(0, topY - 0.15 * s + 0.85, 0) -- relative to belly slab center
 	billboard.AlwaysOnTop = false
 	billboard.MaxDistance = 70
 	billboard.Parent = body

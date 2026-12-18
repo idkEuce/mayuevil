@@ -11,22 +11,27 @@ until it lands in Config/SlimeManager and passes the quality checker.
 
 ### Identity (non-negotiable)
 
-- **Tiny jelly voxel cube.** Body is a cube of `Size` studs wide/deep
-  (1.7–2.3, ~2 typical) and `Size * 0.82` tall, SmoothPlastic,
-  Transparency **0.32** so the inside shows through like jelly.
-- **Accent cap:** smaller cube on top, `0.6*Size` wide, `0.45*Size` tall,
-  AccentColor, Transparency **0.18**.
-- **Glowing core:** Neon AccentColor cube, `0.38*Size`, centered at
-  48% of body height, visible through the jelly.
-- **Gloss highlight:** white cube (`0.3*Size × 0.08*Size × 0.3*Size`,
-  Transparency 0.25) on the cap's top-front corner.
-- **Cute face on -Z:** black eyes `0.22*Size` wide × `0.3*Size` tall with
-  white sparkles, small black mouth, pink cheeks (250,150,170,
-  Transparency 0.3). Eyes must read at a distance.
-- **One signature flair per variant**, readable in silhouette. Never two
-  competing flairs.
-- **Part budget 11–20.** Base model is 11 parts (body, cap, core, gloss,
-  2× eye/sparkle/cheek, mouth); flair adds 2–7. Current range: 13–18. ✔
+- **Tiny egg-shaped jelly voxel dome** (not a square cube): semi-squished
+  flat circle/egg, wider than tall — diameter `1.15*Size` (Size 1.7–2.3,
+  ~2 typical), total height `0.72*Size`, flat bottom, rounded dome top,
+  round footprint. Built from stacked voxel layers (voxel = diameter/6,
+  depth rows merged into single boxes): belly `0.30*Size` tall, row widths
+  [4,6,6,6,4]; taper `0.16*Size` [2,4,6,4,2]; upper `0.14*Size`
+  [2,4,4,4,2]; accent dome cap `0.12*Size` [2,2,2]. Body layers
+  SmoothPlastic, Transparency **0.32**; dome cap AccentColor,
+  Transparency **0.2**.
+- **Glowing core:** Neon AccentColor cube, `0.34*Size`, centered at
+  `0.27*Size` height, visible through the jelly.
+- **Gloss highlight:** white plate (`0.22*Size × 0.06*Size × 0.18*Size`,
+  Transparency 0.25, tilted) on the dome's front slope.
+- **Cute face on the curved front belly (-Z):** black eyes `0.2*Size`
+  square at `0.18*Size` height with white sparkles, small black mouth,
+  pink cheeks (250,150,170, Transparency 0.3). Eyes must read at a distance.
+- **One signature flair per variant**, readable in silhouette, seated on
+  the dome top (`0.72*Size`). Never two competing flairs.
+- **Part budget max ~28.** Egg body is 12 row-merged parts; base model is
+  21 parts (12 body, core, gloss, 2× eye/sparkle/cheek, mouth); flair adds
+  2–7. Current range: 23–28 (Swamp highest at 28). ✔
 - Name BillboardGui above the head (MaxDistance 70), boing sound in body.
 
 ### Color rules
@@ -43,6 +48,9 @@ until it lands in Config/SlimeManager and passes the quality checker.
 
 Volume-preserving squash: `sxz = 1 / sqrt(sy)` — squash down, bulge out;
 stretch up, pull in. All parts scale/offset from stored base values.
+The egg starts semi-squished (height 0.72×Size vs diameter 1.15×Size), so
+land squash (sy 0.5) reads as a flat jelly pancake and launch stretch
+(sy 1.32) briefly makes it near-round — the contrast is the satisfaction.
 
 | Phase | Duration | sy | Notes |
 |---|---|---|---|
@@ -81,7 +89,7 @@ Hybrids and Golden are freezone-only (floors 1–5).
 | Forest | Nature | 94,204,92 / 46,139,62 | leaf sprout | 2.0 | 60/12/8/10 | 5 | 20 | 50 | Forest floor | wild |
 | Swamp | Poison | 120,170,80 / 110,70,150 | mushroom cap + drips | 2.1 | 72/17/10/9 | 11 | 50 | 130 | Swamp floor | wild |
 | Aqua | Water | 80,180,245 / 35,110,200 | bubbles inside jelly | 1.9 | 65/15/9/12 | 9 | 45 | 115 | Aqua floor | wild |
-| Desert | Earth | 232,197,130 / 176,132,74 | cactus flower | 2.1 | 80/14/12/7 | 8 | 35 | 90 | Desert floor | wild |
+| Desert | Earth | 245,178,92 / 176,110,54 | cactus flower | 2.1 | 80/14/12/7 | 8 | 35 | 90 | Desert floor | wild |
 | Tundra | Frost | 170,225,248 / 90,160,215 | snow cap + snowball | 2.0 | 70/16/10/11 | 12 | 55 | 140 | Tundra floor | wild |
 | Magma | Fire | 245,110,60 / 150,40,25 | Neon ember cracks | 2.1 | 85/23/11/12 | 26 | 180 | — | freezone | Forest+Desert, fee 150; or Swamp+Desert, fee 180 |
 | Crystal | Crystal | 196,140,240 / 120,70,190 | Neon crystal shards | 2.3 | 95/24/17/13 | 34 | 220 | — | freezone | Aqua+Tundra, fee 200 |
@@ -107,7 +115,7 @@ Personalities:
   at 1× (half that on the matching biome floor). No trap purchases.
 - Stat totals scale with rarity: wild 90–113, hybrids 131–149,
   Golden 159 (highest, as the trophy should be).
-- Part counts 13–18, inside the 11–20 budget. ✔
+- Part counts 23–28 (egg body), inside the max-28 budget. ✔
 - Size carries identity at the extremes: Golden smallest (1.7),
   Crystal biggest (2.3). ✔
 
@@ -130,7 +138,7 @@ Personalities:
    colorblind players Forest-vs-Swamp is the weakest pair.
    *Proposal: darken/desaturate Swamp body toward murk, e.g.
    (105,145,75), keeping the purple cap as its pop color.*
-4. **Desert camouflages on its own biome.** Body (232,197,130) vs desert
+4. **Desert camouflages on its own biome.** Body (245,178,92) vs desert
    ground (230,198,140) is nearly identical — breaks "brighter than the
    ground." Only the pink flower reads. *Proposal: body toward pale
    cream (245,220,165) or deepen accent contrast on the cap.*
@@ -233,3 +241,7 @@ inherit the feel automatically:
 
 None of §3–§4 or the flag fixes are implemented. Each needs a Config /
 SlimeManager change plus quality-checker verification before delivery.
+
+> Update Dec 19, 2026: flag fixes 1 (Earth→Crystal 1.5×), 2 (Magma goop 32),
+> 4-Desert (body color deepened to 245,178,92), and 5 (Aqua droplet flair)
+> are implemented in Config/SlimeManager. Egg voxel dome is now the identity.
