@@ -8,6 +8,13 @@ local function collect(slime)
  if not root then return end
  local baseSize=root.Size
  while slime.Parent do
+  -- player stepping on slime: squash by proximity/weight
+  for _,plr in ipairs(game.Players:GetPlayers()) do
+   local char=plr.Character; local hrp=char and char:FindFirstChild("HumanoidRootPart")
+   if hrp and (hrp.Position-root.Position).Magnitude<4 and hrp.Position.Y>root.Position.Y then
+    Lattice.deform(meshes,0.6,1.3,0.06,3); task.wait(0.1); Lattice.deform(meshes,1,1,0,0)
+   end
+  end
   local best,bestScore=nil,-math.huge
   if filled<cap and workspace:FindFirstChild("Loot") then
    for _,l in ipairs(workspace.Loot:GetChildren()) do
