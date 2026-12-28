@@ -14,6 +14,7 @@ local function spawnSlime(kind,pad)
  cf,size=inner:GetBoundingBox()
  inner:PivotTo(CFrame.new(pad.Position+Vector3.new(0,size.Y/2,0)))
  for _,d in ipairs(inner:GetDescendants()) do if d:IsA("BasePart") then
+  if d.Name:find("Checker") or d.Name:find("Upgrade") or d.Name:find("Cube") or d.Name=="Part" then d:Destroy(); continue end
   d.Anchored=true; d.CanCollide=false
   if d:IsA("MeshPart") then d.TextureID="" end; d.Material=Enum.Material.SmoothPlastic
   local cols={SlimeCore={134,224,90},CoreShine={255,255,255},InnerSlime={10,74,36},OuterSlime={47,158,79},
