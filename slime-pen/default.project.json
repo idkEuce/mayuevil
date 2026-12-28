@@ -1,0 +1,3 @@
+{"name":"SlimePen","tree":{"$className":"DataModel",
+ "ServerScriptService":{"$path":"src"},
+ "Workspace":{"$ignoreUnknownInstances":true}}}
