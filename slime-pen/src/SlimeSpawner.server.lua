@@ -63,3 +63,16 @@ for _,pad in ipairs(map:GetChildren()) do
   prompt.Triggered:Connect(function() spawnSlime(kind,pad) end)
  end
 end
+
+-- Chat commands: /goblin  /bee  /loot
+game.Players.PlayerAdded:Connect(function(plr)
+ plr.Chatted:Connect(function(msg)
+  msg=msg:lower()
+  local char=plr.Character; if not char then return end
+  local root=char:FindFirstChild("HumanoidRootPart"); if not root then return end
+  local fakePad={Position=root.Position+root.CFrame.LookVector*6}
+  if msg=="/goblin" then spawnSlime("Goblin",fakePad)
+  elseif msg=="/bee" then spawnSlime("Bee",fakePad) end
+ end)
+end)
+print("SlimeSpawner ready: /goblin /bee")
