@@ -7,6 +7,8 @@ local function collect(slime)
  print("COLLECTOR attach",slime.Name,root and root.Name)
  if not root then return end
  local baseSize=root.Size
+ task.spawn(function() local t=0 while slime.Parent do t+=0.15
+  Lattice.deform(meshes,1+math.sin(t)*0.06,1-math.sin(t)*0.04,0.03,t); task.wait(0.05) end end)
  while slime.Parent do
   -- player stepping on slime: squash by proximity/weight
   for _,plr in ipairs(game.Players:GetPlayers()) do
