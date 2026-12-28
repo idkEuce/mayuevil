@@ -22,7 +22,6 @@ local function spawnSlime(kind,pad)
   if kind=="Bee" then cols.SlimeCore={255,241,135}; cols.InnerSlime={238,148,28}; cols.OuterSlime={255,206,75} end
   local c=cols[d.Name]; if c then d.Color=Color3.fromRGB(c[1],c[2],c[3]) end
   d.Transparency=(d.Name=="OuterSlime" or d.Name=="GoblinEars") and 0.34 or (d.Name=="InnerSlime" and 0.5 or 0)
- end end
   if d.Name:find("Outer") then d.Transparency=0.35 end
   if d.Name:find("Inner") then d.Transparency=0.45 end
   if d.Name:find("Eye") then d.Color=Color3.fromRGB(22,36,27); d.Transparency=0 end
