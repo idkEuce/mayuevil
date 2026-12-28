@@ -3,7 +3,9 @@ local Lattice=require(game.ServerScriptService:WaitForChild("SlimeLattice"))
 local function collect(slime)
  local meshes=Lattice.attach(slime)
  local cap=slime:GetAttribute("Capacity") or 30; local filled=0
- local root=slime:FindFirstChild("OuterSlime",true); if not root then return end
+ local root=slime:FindFirstChild("OuterSlime",true) or slime:FindFirstChildWhichIsA("BasePart",true)
+ print("COLLECTOR attach",slime.Name,root and root.Name)
+ if not root then return end
  local baseSize=root.Size
  while slime.Parent do
   local best,bestScore=nil,-math.huge
@@ -67,5 +69,7 @@ local function collect(slime)
   task.wait(0.2)
  end
 end
-workspace.ChildAdded:Connect(function(m)
- if m:IsA("Model") and m.Name:find("Slime") then task.wait(0.2); task.spawn(collect,m) end end)
+local function watch(m) if m:IsA("Model") and m.Name:find("Slime") then task.wait(0.2); task.spawn(collect,m) end end
+workspace.ChildAdded:Connect(watch)
+for _,m in ipairs(workspace:GetChildren()) do watch(m) end
+print("CollectorPhysics ready")
