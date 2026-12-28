@@ -26,11 +26,6 @@ local function spawnSlime(kind,pad)
   if d.Name:find("Inner") then d.Transparency=0.45 end
   if d.Name:find("Eye") then d.Color=Color3.fromRGB(22,36,27); d.Transparency=0 end
  end end
- -- eyes (GLB eyes may not import): black discs front
- local cf2,size2=inner:GetBoundingBox()
- for _,sx in ipairs({-0.55,0.55}) do local eye=Instance.new("Part"); eye.Name="Eye"; eye.Shape=Enum.PartType.Ball
-  eye.Size=Vector3.new(0.38,0.38,0.15); eye.Color=Color3.fromRGB(22,36,27); eye.Anchored=true; eye.CanCollide=false
-  eye.CFrame=CFrame.new(cf2.Position+Vector3.new(sx,size2.Y*0.08,size2.Z/2)); eye.Parent=inner end
  local root=inner:FindFirstChild("OuterSlime",true)
  for _,d in ipairs(inner:GetDescendants()) do if d:IsA("BasePart") and d~=root then
   local w=Instance.new("WeldConstraint"); w.Part0=root; w.Part1=d; w.Parent=root end end

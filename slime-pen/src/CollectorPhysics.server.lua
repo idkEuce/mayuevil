@@ -32,8 +32,12 @@ local function collect(slime)
    local function deform(sx,sy,sz) for d,sz0 in pairs(parts) do d.Size=Vector3.new(sz0.X*sx,sz0.Y*sy,sz0.Z*sz) end end
    deform(1.18,0.75,1.18); Lattice.deform(meshes,0.75,1.18,0.04,0); task.wait(0.18) -- crouch
    deform(0.88,1.25,0.88); Lattice.deform(meshes,1.25,0.88,0.08,2) -- launch stretch ripple
+   -- rotate body to face target first, hop only forward
+   local targetCF=CFrame.lookAt(root.Position,root.Position+dir)
+   for t=0,1,0.2 do root.CFrame=root.CFrame:Lerp(targetCF,t); task.wait(0.03) end
+   root.CFrame=targetCF
    local step=math.min(dir.Magnitude,8)
-   root.AssemblyLinearVelocity=dir.Unit*(step*1.4)+Vector3.new(0,26,0) -- gravity does arc
+   root.AssemblyLinearVelocity=root.CFrame.LookVector*(step*1.4)+Vector3.new(0,26,0)
    task.wait(0.35); deform(1,1,1)
    for ph=0,6,1.5 do Lattice.deform(meshes,1,1,0.05*(1-ph/8),ph); task.wait(0.05) end -- landing ripple settle
    Lattice.deform(meshes,1,1,0,0)
