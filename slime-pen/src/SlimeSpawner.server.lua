@@ -6,6 +6,7 @@ local function spawnSlime(kind,pad)
  local ok,model=pcall(function() return InsertService:LoadAsset(ASSETS[kind]) end)
  if not ok or not model then warn("LoadAsset failed",kind,model); return end
  local inner=model:FindFirstChildWhichIsA("Model",true) or model
+ for _,d in ipairs(inner:GetDescendants()) do if d:IsA("BasePart") then print("SLIME PART",d.Name,d.ClassName) end end
  inner.Name=kind.."Slime"
  for _,d in ipairs(inner:GetDescendants()) do if d:IsA("BasePart") then d.Anchored=true; d.CanCollide=false; d.CanTouch=false end end
  -- scale to ~3.4 studs wide, sit on pad
@@ -14,6 +15,8 @@ local function spawnSlime(kind,pad)
  cf,size=inner:GetBoundingBox()
  inner:PivotTo(CFrame.new(pad.Position+Vector3.new(0,size.Y/2,0)))
  for _,d in ipairs(inner:GetDescendants()) do if d:IsA("BasePart") then
+  local KNOWN={OuterSlime=1,InnerSlime=1,SlimeCore=1,CoreShine=1,GoblinEars=1,GoblinLootBag=1,LootBagTie=1,LootBagGold=1,SlimeEyes=1,Beeswax=1,HoneyCellsDark=1,HoneyCellsGold=1,Antennae=1,AntennaTips=1}
+  if not KNOWN[d.Name] then d:Destroy(); continue end
   if d.Name:find("Checker") or d.Name:find("Upgrade") or d.Name:find("Cube") or d.Name=="Part" then d:Destroy(); continue end
   d.Anchored=true; d.CanCollide=false
   if d:IsA("MeshPart") then d.TextureID="" end; d.Material=Enum.Material.SmoothPlastic
