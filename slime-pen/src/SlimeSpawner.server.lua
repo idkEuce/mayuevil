@@ -42,7 +42,18 @@ local function spawnSlime(kind,pad)
  inner.Parent=workspace
  if model~=inner then model:Destroy() end
 end
-for _,pad in ipairs(workspace.Map:GetChildren()) do
+-- self-create spawner pads if map missing
+local map=workspace:FindFirstChild("Map") or Instance.new("Folder",workspace); map.Name="Map"
+local found=false; for _,p in ipairs(map:GetChildren()) do if p:GetAttribute("SpawnKind") then found=true end end
+if not found then
+ for i,kind in ipairs({"Goblin","Bee"}) do
+  local pad=Instance.new("Part"); pad.Name=kind.."SpawnerPad"; pad.Size=Vector3.new(6,0.5,6)
+  pad.Position=Vector3.new(-10+i*14,0.25,20); pad.Anchored=true; pad.Material=Enum.Material.Neon
+  pad.Color=kind=="Goblin" and Color3.fromRGB(47,158,79) or Color3.fromRGB(255,206,75)
+  pad:SetAttribute("SpawnKind",kind); pad.Parent=map
+ end
+end
+for _,pad in ipairs(map:GetChildren()) do
  local kind=pad:GetAttribute("SpawnKind")
  if kind then
   local prompt=Instance.new("ProximityPrompt")
