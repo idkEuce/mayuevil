@@ -46,8 +46,7 @@ local function collect(slime)
    if bag then bag.Size=bag.Size*1.03 end
    continue end
   -- grounded? raycast down, collision with terrain/objects
-  local hit=workspace:Raycast(root.Position,Vector3.new(0,-(baseSize.Y/2+0.6),0))
-  if hit and math.abs(root.AssemblyLinearVelocity.Y)<2 then
+  if math.abs(root.AssemblyLinearVelocity.Y)<3 then
    -- crouch squash
    -- lattice: whole body squash, inner/core lag, bag pendulum swing
    local parts={}; for _,d in ipairs(slime:GetDescendants()) do if d:IsA("BasePart") then parts[d]=d.Size end end
