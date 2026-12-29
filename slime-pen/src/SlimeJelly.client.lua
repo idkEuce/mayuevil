@@ -1,3 +1,5 @@
+-- GLB Bee: Stiffness270 Damping7.4 Ripple9.5 SoftBase0.12 SoftTop1.5 Restitution0.26
+-- Claude old: Stiffness220 Damping9 Ripple4
 -- Spring-based squash, stretch and wobble (client only, so it stays smooth)
 local RunService=game:GetService("RunService")
 local slimes={}

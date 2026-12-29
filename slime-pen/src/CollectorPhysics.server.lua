@@ -1,3 +1,5 @@
+-- GLB Bee: Capacity14 Crouch0.55 Hop0.75 Search21.5 Pickup0.95 Move2.4 Friction0.96 Bounce0.06 TopLag0.71
+-- Claude old: Capacity30 Crouch0.22/0.35 Hop32 Pickup2.6
 -- Collector v3: server-owned physics hop. Visual jiggle is in ReplicatedStorage.SlimeJelly
 local function rig(slime)
  local parts={}
