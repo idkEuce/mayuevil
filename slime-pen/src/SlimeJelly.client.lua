@@ -1,3 +1,20 @@
+-- ===== EDITABLE PER-SLIME CONFIG (Bee GLB values) =====
+local CONFIG={
+ Bee={Capacity=14, -- low=full fast/stops, high=collects longer
+  CrouchTime=0.55, -- low=snappy hop, high=slow squash charge
+  HopHeight=0.75, -- low=short hops, high=big jumps
+  SearchRadius=21.5, -- low=ignores far loot, high=sees far
+  PickupRadius=0.95, -- low=must touch loot, high=grabs from afar
+  MoveSpeed=2.4, -- low=slow travel, high=fast
+  FrictionMu=0.96, -- low=slides, high=grips/stops
+  LandingBounce=0.06, -- low=dead landing, high=bouncy
+  SettleTime=0.75, -- low=hops again fast, high=long wobble pause
+  SoftnessBase=0.12, SoftnessTop=1.5, -- low=stiff, high=jelly wobble (top>base)
+  Stiffness=270, Damping=7.4, Ripple=9.5}, -- stiff low=floppy, high=tight; damping low=long wobble
+ Goblin={Capacity=20,CrouchTime=0.4,HopHeight=0.9,SearchRadius=25,PickupRadius=1,MoveSpeed=2.8,FrictionMu=0.9,LandingBounce=0.08,SettleTime=0.6,SoftnessBase=0.2,SoftnessTop=1.2,Stiffness=300,Damping=8,Ripple=8},
+ Default={Capacity=14,CrouchTime=0.55,HopHeight=0.75,SearchRadius=21.5,PickupRadius=0.95,MoveSpeed=2.4,FrictionMu=0.96,LandingBounce=0.06,SettleTime=0.75,SoftnessBase=0.12,SoftnessTop=1.5,Stiffness=270,Damping=7.4,Ripple=9.5},
+}
+local function cfgFor(slime) for k,v in pairs(CONFIG) do if slime.Name:find(k) then return v end end return CONFIG.Default end
 -- GLB Bee: Stiffness270 Damping7.4 Ripple9.5 SoftBase0.12 SoftTop1.5 Restitution0.26
 -- Claude old: Stiffness220 Damping9 Ripple4
 -- Spring-based squash, stretch and wobble (client only, so it stays smooth)
