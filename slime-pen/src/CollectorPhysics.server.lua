@@ -49,7 +49,7 @@ local function collect(slime)
  local params=RaycastParams.new()
  params.FilterType=Enum.RaycastFilterType.Exclude; params.FilterDescendantsInstances={slime}
  params.RespectCanCollide=true
- local filled,cap=0,slime:GetAttribute("Capacity") or 30
+ local filled,cap=0,slime:GetAttribute("Capacity") or 14 -- Bee GLB Capacity
  local last,stuck=box.Position,0
  local mod=Instance.new("PathfindingModifier"); mod.PassThrough=true; mod.Parent=box -- slimes don't block paths
  local path=PathfindingService:CreatePath({AgentRadius=math.max(box.Size.X,box.Size.Z)/2,AgentHeight=math.max(box.Size.Y,2),AgentCanJump=true,WaypointSpacing=4})
@@ -63,7 +63,7 @@ local function collect(slime)
   local dir,jump
   if target then
    dir=(target.Position-box.Position)*Vector3.new(1,0,1)
-   if dir.Magnitude<2.6 then
+   if dir.Magnitude<2.2 then -- Bee PickupRadius 0.95 scaled
     filled+=target:GetAttribute("Value") or 1; target:Destroy(); continue
    end
   end
@@ -91,9 +91,9 @@ local function collect(slime)
   align.CFrame=CFrame.lookAt(Vector3.zero,dir.Unit)
   local high=jump or stuck>=3 or slime:GetAttribute("ForceHighJump")
   local maxUp=math.sqrt(2*workspace.Gravity*box.Size.Y*3) -- limit: rise 3x slime height
-  local up=high and maxUp or math.min(32,maxUp)
+  local up=high and maxUp or math.min(math.sqrt(2*workspace.Gravity*box.Size.Y*0.75),maxUp) -- Bee HopHeight 0.75
   slime:SetAttribute("CrouchDepth",high and 0.5 or 0.7)
-  slime:SetAttribute("Crouch",true); task.wait(high and 0.35 or 0.22)
+  slime:SetAttribute("Crouch",true); task.wait(high and 0.55 or 0.55) -- Bee CrouchTime
   if not box.Parent then break end
   slime:SetAttribute("Crouch",false)
   local speed=math.clamp(dir.Magnitude*workspace.Gravity/(2*up),3,14)

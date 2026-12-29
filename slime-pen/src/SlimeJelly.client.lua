@@ -20,8 +20,8 @@ RunService.PreRender:Connect(function(dt)
   local goal
   if m:GetAttribute("Crouch") then goal=m:GetAttribute("CrouchDepth") or 0.7
   elseif math.abs(vy)>3 then goal=1+math.min(math.abs(vy)*0.009,0.35)
-  else goal=1+math.sin(d.t*4)*0.04 end -- idle breathing
-  d.v+=((goal-d.s)*220-d.v*9)*dt
+  else goal=1+math.sin(d.t*9.5)*0.04 -- Bee RippleFrequency end -- idle breathing
+  d.v+=((goal-d.s)*270-d.v*7.4)*dt -- Bee OuterStiffness/SpringDamping
   d.s=math.clamp(d.s+d.v*dt,0.45,1.6)
   local sy=d.s
   local sx=1/math.sqrt(sy)
