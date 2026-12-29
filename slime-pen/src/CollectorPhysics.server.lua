@@ -9,7 +9,7 @@ local function rig(slime)
  local box=Instance.new("Part"); box.Name="Hitbox"; box.Transparency=1
  box.Size=Vector3.new(math.max(size.X*0.85,1),math.max(size.Y,1),math.max(size.Z*0.85,1))
  box.CFrame=CFrame.new(cf.Position)
- box.CustomPhysicalProperties=PhysicalProperties.new(0.7,0.6,0,1,1)
+ box.CustomPhysicalProperties=PhysicalProperties.new(0.7,0.96,0.06,1,1) -- Bee FrictionMu/LandingBounce
  box.Anchored=true
  for _,d in ipairs(slime:GetDescendants()) do
   if d:IsA("WeldConstraint") or d:IsA("Weld") then d:Destroy() end
@@ -37,7 +37,7 @@ local function findLoot(pos,full,ignore)
  local best,score=nil,-math.huge
  for _,l in ipairs(folder:GetChildren()) do
   if l:GetAttribute("LootType")=="Drop" and (ignore[l] or 0)<os.clock() then
-   local s=(l:GetAttribute("Value") or 1)*10-(l.Position-pos).Magnitude
+   local dist=(l.Position-pos).Magnitude;if dist>21.5 then continue end;local s=((l:GetAttribute("Value") or 1)^1)/((0.6+dist)^1.5) -- Bee smart score
    if s>score then best,score=l,s end
   end
  end
@@ -100,7 +100,7 @@ local function collect(slime)
   slime:SetAttribute("Crouch",false)
   local speed=math.clamp(dir.Magnitude*workspace.Gravity/(2*up),3,14)
   box.AssemblyLinearVelocity=dir.Unit*speed+Vector3.new(0,up,0)
-  task.wait(0.3+math.random()*0.4)
+  task.wait(0.75) -- Bee SettleTime
  end
 end
 

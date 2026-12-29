@@ -34,8 +34,8 @@ RunService.PreRender:Connect(function(dt)
    local size=c0 and p:GetAttribute("BaseSize")
    if size then
     local pos=c0.Position
-    w.C0=CFrame.new(pos.X*sx,bottom+(pos.Y-bottom)*sy,pos.Z*sx)*c0.Rotation
-    local function f(axis) return math.abs(axis.Y)>0.7 and sy or sx end
+    local h=math.clamp((pos.Y-bottom)/box.Size.Y,0,1);local soft=0.12+(1.5-0.12)*h^0.7;local sy2=1+(sy-1)*soft;local sx2=1/math.sqrt(sy2);w.C0=CFrame.new(pos.X*sx2,bottom+(pos.Y-bottom)*sy2,pos.Z*sx2)*c0.Rotation
+    local function f(axis) return math.abs(axis.Y)>0.7 and sy2 or sx2 end
     p.Size=Vector3.new(size.X*f(c0.XVector),size.Y*f(c0.YVector),size.Z*f(c0.ZVector))
    end
   end
