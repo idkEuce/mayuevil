@@ -50,9 +50,21 @@ local LEAF_GROUPS={
 }
 
 local M={}
+-- Explicit colors for asset upload: never leave a part default white.
+-- Trunk/branches #6d4c41; leaves #2e7d32/#43a047/#66bb6a (per-part above).
+local WOOD_COLOR={109,76,65}
+local LEAF_COLOR={67,160,71}
+local function paint(p,color)
+ color=color or WOOD_COLOR
+ -- BrickColor first (nearest palette), then exact Color so upload keeps it.
+ p.BrickColor=BrickColor.new(Color3.fromRGB(color[1],color[2],color[3]))
+ p.Color=Color3.fromRGB(color[1],color[2],color[3])
+ p.Transparency=0;p.Reflectance=0
+ p:SetAttribute("ColorHex",string.format("#%02x%02x%02x",color[1],color[2],color[3]))
+end
 local function part(parent,name,size,cf,color,mat,shape)
  local p=Instance.new("Part");p.Name=name;p.Size=size;p.CFrame=cf
- p.Color=Color3.fromRGB(color[1],color[2],color[3]);p.Material=mat
+ paint(p,color);p.Material=mat or Enum.Material.SmoothPlastic
  p.Anchored=true;p.CanCollide=false;if shape then p.Shape=shape end;p.Parent=parent;return p end
 -- build(origin CFrame, scale?) -> Model "tree_3_Tree" (name has Tree so TreeSway finds it)
 function M.build(origin,scale)
@@ -78,6 +90,13 @@ function M.build(origin,scale)
    p:SetAttribute("LeafGroup",g.name);p:SetAttribute("SwayPhase",g.phase)
   end
  end
+ -- Final sweep: no white/default part can slip into an uploaded asset.
+ for _,d in ipairs(model:GetDescendants()) do
+  if d:IsA("BasePart") and d.Color==Color3.new(1,1,1) then
+   paint(d,string.find(d.Name,"Leaf") and LEAF_COLOR or WOOD_COLOR)
+  end
+ end
+ model.PrimaryPart=wood:FindFirstChild("Trunk")
  return model
 end
 return M
