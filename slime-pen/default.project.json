@@ -1,3 +1,7 @@
 {"name":"SlimePen","tree":{"$className":"DataModel",
  "ServerScriptService":{"$path":"src"},
+ "StarterPlayer":{"$className":"StarterPlayer",
+  "StarterPlayerScripts":{"$className":"StarterPlayerScripts",
+   "TreeSway":{"$path":"src/TreeSway.client.lua"},
+   "SlimeJelly":{"$path":"src/SlimeJelly.client.lua"}}},
  "Workspace":{"$ignoreUnknownInstances":true}}}

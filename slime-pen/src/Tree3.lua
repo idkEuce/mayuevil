@@ -62,14 +62,22 @@ local function paint(p,color)
  p.Transparency=0;p.Reflectance=0
  p:SetAttribute("ColorHex",string.format("#%02x%02x%02x",color[1],color[2],color[3]))
 end
-local function part(parent,name,size,cf,color,mat,shape)
+local function part(parent,name,size,cf,color,mat,shape,isLeaf)
  local p=Instance.new("Part");p.Name=name;p.Size=size;p.CFrame=cf
  paint(p,color);p.Material=mat or Enum.Material.SmoothPlastic
- p.Anchored=true;p.CanCollide=false;if shape then p.Shape=shape end;p.Parent=parent;return p end
+ p.Anchored=true -- anchored: TreeSway moves leaves by CFrame on the client, no physics/welds needed
+ if isLeaf then
+  -- Leaves are NOT solid: walk/jump through them, no touch/query, no mass/shadow blob.
+  p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.Massless=true;p.CastShadow=false
+  p:SetAttribute("IsLeaf",true)
+ else
+  p.CanCollide=(name=="Trunk");p.CanQuery=(name=="Trunk");p.CanTouch=false;p.Massless=(name~="Trunk")
+ end
+ if shape then p.Shape=shape end;p.Parent=parent;return p end
 -- build(origin CFrame, scale?) -> Model "tree_3_Tree" (name has Tree so TreeSway finds it)
 function M.build(origin,scale)
  scale=scale or 1
- local model=Instance.new("Model");model.Name="tree_3_Tree"
+ local model=Instance.new("Model");model.Name="tree_3_Tree";model:SetAttribute("TreeSway",true)
  local wood=Instance.new("Model");wood.Name="Wood";wood.Parent=model
  for _,w in ipairs(WOOD) do
   for i=1,#w.points-1 do
@@ -86,7 +94,7 @@ function M.build(origin,scale)
   for i,lp in ipairs(g.parts) do
    local d=lp.size*2.4*scale
    local p=part(gm,"Leaf_"..g.name.."_"..i,Vector3.new(d,d*0.85,d),
-     origin*CFrame.new(Vector3.new(table.unpack(lp.pos))*scale),lp.color,Enum.Material.Grass,Enum.PartType.Ball)
+     origin*CFrame.new(Vector3.new(table.unpack(lp.pos))*scale),lp.color,Enum.Material.Grass,Enum.PartType.Ball,true)
    p:SetAttribute("LeafGroup",g.name);p:SetAttribute("SwayPhase",g.phase)
   end
  end
