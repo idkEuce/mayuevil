@@ -5,8 +5,11 @@
 -- Rojo mapped all of src/ into ServerScriptService, so sway silently never started.
 -- Also: old sway moved ball leaves only 0.06 studs + rotated them in place (invisible on balls).
 -- Now each leaf group translates visibly on its own SwayPhase; wood/trunk never moves.
--- Leaves are forced non-solid here too, so even a GLB-uploaded tree (MeshParts default
--- CanCollide=true) becomes walk-through once this runs on the client.
+-- STRICT TARGETING (fix for "wrong tree swaying"): ONLY parts inside a LeafGroup_*
+-- sub-Model that is a direct child of a model named exactly tree_3_Tree (or tree_3).
+-- Old code matched ANY model with "Tree" in its name + any part named Leaf/Canopy,
+-- so old placeholder trees swayed too. Other trees, Wood, trunk and branches: untouched.
+-- tree_3 leaves are forced non-solid here too (walk-through).
 local CONFIG = {
 	WindSpeed = 1.4,    -- low = calm, high = stormy
 	SwayAmount = 0.22,  -- studs of sideways leaf travel; low = subtle, high = big
@@ -30,32 +33,45 @@ local function leafPhase(p)
 		if phase then return phase end
 		a = a.Parent
 	end
-	return math.random() * math.pi * 2
-end
-
-local function isLeafPart(p)
-	if not p:IsA("BasePart") then return false end
-	if p:GetAttribute("IsLeaf") or p:GetAttribute("LeafGroup") then return true end
-	if p.Name:find("Leaf") or p.Name:find("Leaves") or p.Name:find("Canopy") then return true end
-	local a = p.Parent
+	-- No phase set: derive one from the LeafGroup name so the whole group
+	-- still moves together (random per part would tear the group apart).
+	a = p.Parent
 	while a and a ~= workspace do
-		if a.Name:find("^LeafGroup_") then return true end
+		if a.Name:find("^LeafGroup_") then
+			local h = 0
+			for i = 1, #a.Name do h = (h * 31 + a.Name:byte(i)) % 628 end
+			return h / 100
+		end
 		a = a.Parent
 	end
-	return false
+	return 0
 end
 
-local function inTree(p)
+-- A part sways ONLY if its ancestor chain is:
+--   tree_3_Tree (or tree_3)  >  LeafGroup_<name>  >  ...  >  part
+-- and no ancestor is Wood/Trunk/Branches. Name/attribute lookalikes elsewhere
+-- (placeholder trees, other assets) are ignored completely.
+local function isTree3Leaf(p)
+	if not p:IsA("BasePart") then return false end
+	local group = nil
 	local a = p.Parent
 	while a and a ~= workspace do
-		if a:IsA("Model") and (a.Name:find("Tree") or a:GetAttribute("TreeSway")) then return true end
+		if a.Name == "Wood" or a.Name == "Trunk" or a.Name == "Branches" then
+			return false -- wood never sways, even if a part is named Leaf*
+		end
+		if not group and a:IsA("Model") and a.Name:find("^LeafGroup_") then
+			group = a
+		elseif group and a:IsA("Model") and (a.Name == "tree_3_Tree" or a.Name == "tree_3") then
+			-- LeafGroup must be a DIRECT child of the tree_3 model.
+			return group.Parent == a
+		end
 		a = a.Parent
 	end
 	return false
 end
 
 local function register(p)
-	if leaves[p] or not isLeafPart(p) or not inTree(p) then return end
+	if leaves[p] or not isTree3Leaf(p) then return end
 	-- Not solid, whatever the builder/upload set. Anchored stays as-is:
 	-- client CFrame moves anchored parts locally, no welds/physics needed.
 	p.CanCollide = false
